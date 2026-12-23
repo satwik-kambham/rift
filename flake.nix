@@ -1,5 +1,5 @@
 {
-  description = "Rift Editor";
+  description = "Rift Editor development environment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -8,19 +8,16 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    crane.url = "github:ipetkov/crane";
   };
 
   outputs =
     {
-      self,
       nixpkgs,
       flake-utils,
       rust-overlay,
-      crane,
       ...
     }:
-    flake-utils.lib.eachDefaultSystem (
+    flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (
       system:
       let
         pkgs = import nixpkgs {
@@ -30,17 +27,14 @@
 
         toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
-        buildDeps = with pkgs; [
+        devDeps = with pkgs; [
           toolchain
           rust-analyzer
           nixfmt
           just
           cargo-flamegraph
           perf
-        ];
-        runtimeDeps = with pkgs; [
-          makeWrapper
-          # misc. libraries
+
           openssl
           pkg-config
 
@@ -50,111 +44,21 @@
 
           clang
           wild
-        ];
-        appDeps = with pkgs; [
+
           fzf
           ripgrep
           fd
           ffmpeg
         ];
-        devDeps = buildDeps ++ runtimeDeps ++ appDeps;
-
-        craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
-
-        unfilteredRoot = ./.;
-        src = pkgs.lib.fileset.toSource {
-          root = unfilteredRoot;
-          fileset = pkgs.lib.fileset.unions [
-            # Default files from crane (Rust and cargo files)
-            (craneLib.fileset.commonCargoSources unfilteredRoot)
-            (pkgs.lib.fileset.fileFilter (file: pkgs.lib.any file.hasExt [ "rsl" ]) unfilteredRoot)
-            # folder for images, icons, etc
-            (pkgs.lib.fileset.maybeMissing ./assets)
-          ];
-        };
-
-        commonArgs = {
-          inherit src;
-          strictDeps = true;
-
-          buildInputs = runtimeDeps;
-          nativeBuildInputs = runtimeDeps;
-        };
-        cargoArtifacts = craneLib.buildDepsOnly commonArgs;
-        individualCrateArgs = commonArgs // {
-          inherit cargoArtifacts;
-          inherit (craneLib.crateNameFromCargoToml { inherit src; }) version;
-        };
 
         alsaPluginDir = pkgs.runCommand "alsa-plugins-merged" { } ''
           mkdir -p $out/lib/alsa-lib
           ln -s ${pkgs.alsa-plugins}/lib/alsa-lib/* $out/lib/alsa-lib/
           ln -s ${pkgs.pipewire}/lib/alsa-lib/* $out/lib/alsa-lib/
         '';
-        rift_tui = craneLib.buildPackage (
-          individualCrateArgs
-          // {
-            pname = "rift_tui";
-            cargoExtraArgs = "-p rift_tui";
-            postInstall = ''
-              wrapProgram $out/bin/rt \
-                --prefix PATH : ${pkgs.lib.makeBinPath appDeps} \
-                --set ALSA_PLUGIN_DIR ${alsaPluginDir}/lib/alsa-lib
-            '';
-          }
-        );
       in
       {
-        checks = {
-          inherit rift_tui;
-
-          rift-clippy = craneLib.cargoClippy (
-            commonArgs
-            // {
-              inherit cargoArtifacts;
-              cargoClippyExtraArgs = "--all-targets -- --deny warnings";
-            }
-          );
-
-          rift-fmt = craneLib.cargoFmt {
-            inherit src;
-          };
-
-          rift-test = craneLib.cargoTest (
-            commonArgs
-            // {
-              inherit cargoArtifacts;
-            }
-          );
-
-          rift-doc = craneLib.cargoDoc (
-            commonArgs
-            // {
-              inherit cargoArtifacts;
-              RUSTDOCFLAGS = "-D warnings";
-            }
-          );
-
-          rift-doctest = craneLib.cargoDocTest (
-            commonArgs
-            // {
-              inherit cargoArtifacts;
-            }
-          );
-        };
-
-        packages = {
-          inherit rift_tui;
-        };
-
-        apps = {
-          rift_tui = flake-utils.lib.mkApp {
-            drv = rift_tui;
-            exePath = "/bin/rt";
-          };
-        };
-
-        devShells.default = craneLib.devShell {
+        devShells.default = pkgs.mkShell {
           packages = devDeps;
 
           shellHook = ''
