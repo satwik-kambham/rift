@@ -19,6 +19,9 @@ pub struct Keybind {
     pub mode: HashSet<Mode>,
     pub sequence: String,
     pub definition: String,
+    /// Display name for RSL-registered keybinds (the bound function's name).
+    /// None for native keybinds and anonymous RSL functions.
+    pub label: Option<String>,
 }
 
 impl Keybind {
@@ -41,10 +44,15 @@ impl Keybind {
             mode,
             sequence: sequence.to_string(),
             definition: definition.to_string(),
+            label: None,
         }
     }
 
-    pub fn from_definition_with_action(definition: &str, action: Action) -> Self {
+    pub fn from_definition_with_action(
+        definition: &str,
+        action: Action,
+        label: Option<String>,
+    ) -> Self {
         let parsed_definition = definition.to_lowercase();
         let (mode, sequence) = parsed_definition.split_once(" ").unwrap();
 
@@ -60,6 +68,7 @@ impl Keybind {
             mode,
             sequence: sequence.to_string(),
             definition: definition.to_string(),
+            label,
         }
     }
 }
@@ -87,19 +96,42 @@ impl KeybindHandler {
         }
     }
 
-    pub fn register_global_keybind(&mut self, definition: &str, function_id: &str) {
+    pub fn register_global_keybind(
+        &mut self,
+        definition: &str,
+        function_id: &str,
+        display_name: &str,
+    ) {
+        let label = if display_name.is_empty() {
+            None
+        } else {
+            Some(display_name.to_string())
+        };
         self.global_keybinds
             .push(Keybind::from_definition_with_action(
                 definition,
                 Action::RunSource(format!("runFunctionById(\"{}\")", function_id)),
+                label,
             ));
     }
 
-    pub fn register_buffer_keybind(&mut self, buffer_id: u32, definition: &str, function_id: &str) {
+    pub fn register_buffer_keybind(
+        &mut self,
+        buffer_id: u32,
+        definition: &str,
+        function_id: &str,
+        display_name: &str,
+    ) {
+        let label = if display_name.is_empty() {
+            None
+        } else {
+            Some(display_name.to_string())
+        };
         self.buffer_keybinds.entry(buffer_id).or_default().push(
             Keybind::from_definition_with_action(
                 definition,
                 Action::RunSource(format!("runFunctionById(\"{}\")", function_id)),
+                label,
             ),
         );
     }

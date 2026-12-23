@@ -104,7 +104,8 @@ impl Expression for FunctionCallExpression {
             {
                 execute_rpc_call(
                     &self.identifier,
-                    self.collect_parameters(environment, rsl)?,
+                    self.collect_parameters(environment.clone(), rsl)?,
+                    environment,
                     rsl,
                     self.span.clone(),
                 )

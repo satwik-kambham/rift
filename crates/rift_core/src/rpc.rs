@@ -59,9 +59,14 @@ impl RiftRPC for RPCHandle {
         _context: tarpc::context::Context,
         definition: String,
         function_id: String,
+        display_name: String,
     ) {
-        self.send_action_request(Action::RegisterGlobalKeybind(definition, function_id))
-            .await;
+        self.send_action_request(Action::RegisterGlobalKeybind(
+            definition,
+            function_id,
+            display_name,
+        ))
+        .await;
     }
 
     async fn create_special_buffer(
@@ -85,11 +90,13 @@ impl RiftRPC for RPCHandle {
         buffer_id: u32,
         definition: String,
         function_id: String,
+        display_name: String,
     ) {
         self.send_action_request(Action::RegisterBufferKeybind(
             buffer_id,
             definition,
             function_id,
+            display_name,
         ))
         .await;
     }

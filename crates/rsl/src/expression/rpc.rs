@@ -1,6 +1,9 @@
+use std::rc::Rc;
+
 use tarpc::context;
 
 use crate::RSL;
+use crate::environment::Environment;
 use crate::errors::RuntimeError;
 use crate::primitive::Primitive;
 use crate::std_lib::args;
@@ -9,6 +12,7 @@ use crate::token::Span;
 pub(super) fn execute_rpc_call(
     identifier: &str,
     parameters: Vec<Primitive>,
+    environment: Rc<Environment>,
     rsl: &mut RSL,
     span: Span,
 ) -> Result<Primitive, RuntimeError> {
@@ -115,8 +119,11 @@ pub(super) fn execute_rpc_call(
             "registerGlobalKeybind" => {
                 let (definition, function_id) =
                     args!(parameters; definition: String, function_id: Function);
+                let display_name = environment
+                    .get_function_name(&function_id)
+                    .unwrap_or_default();
                 if let Err(e) = client
-                    .register_global_keybind(ctx, definition, function_id)
+                    .register_global_keybind(ctx, definition, function_id, display_name)
                     .await
                 {
                     return rpc_err(e);
@@ -130,8 +137,17 @@ pub(super) fn execute_rpc_call(
                     definition: String,
                     function_id: Function
                 );
+                let display_name = environment
+                    .get_function_name(&function_id)
+                    .unwrap_or_default();
                 if let Err(e) = client
-                    .register_buffer_keybind(ctx, buffer_id as u32, definition, function_id)
+                    .register_buffer_keybind(
+                        ctx,
+                        buffer_id as u32,
+                        definition,
+                        function_id,
+                        display_name,
+                    )
                     .await
                 {
                     return rpc_err(e);

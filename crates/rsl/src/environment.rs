@@ -195,4 +195,76 @@ impl Environment {
 
         None
     }
+
+    /// Returns the name a function id is bound to, if any. Anonymous
+    /// functions have no name binding and return None.
+    pub fn get_function_name(&self, function_id: &str) -> Option<String> {
+        for (name, (value, _)) in self.values.borrow().iter() {
+            if matches!(value, Primitive::Function(id) if id == function_id) {
+                return Some(name.clone());
+            }
+        }
+
+        if let Some(parent) = &self.parent {
+            return parent.get_function_name(function_id);
+        }
+
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn empty_definition(closure: Rc<Environment>) -> FunctionDefinition {
+        FunctionDefinition {
+            parameters: vec![],
+            body: Rc::new(vec![]),
+            closure,
+        }
+    }
+
+    #[test]
+    fn resolves_function_name_from_id() {
+        let env = Environment::new(None);
+        env.register_function(
+            "myFunc".to_string(),
+            empty_definition(Rc::new(Environment::new(None))),
+            false,
+        );
+
+        let Primitive::Function(id) = env.get_value("myFunc") else {
+            panic!("expected a function binding");
+        };
+        assert_eq!(env.get_function_name(&id).as_deref(), Some("myFunc"));
+        assert_eq!(env.get_function_name("nonexistent"), None);
+    }
+
+    #[test]
+    fn resolves_function_name_through_parent_chain() {
+        let root = Rc::new(Environment::new(None));
+        root.register_function(
+            "rootFunc".to_string(),
+            empty_definition(root.clone()),
+            false,
+        );
+        let child = Environment::new(Some(root.clone()));
+
+        let Primitive::Function(id) = root.get_value("rootFunc") else {
+            panic!("expected a function binding");
+        };
+        assert_eq!(child.get_function_name(&id).as_deref(), Some("rootFunc"));
+    }
+
+    #[test]
+    fn anonymous_functions_have_no_name() {
+        let env = Environment::new(None);
+        let Primitive::Function(id) =
+            env.register_anonymous_function(empty_definition(Rc::new(Environment::new(None))))
+        else {
+            panic!("expected a function primitive");
+        };
+        assert_eq!(env.get_function_name(&id), None);
+    }
 }

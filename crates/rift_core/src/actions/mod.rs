@@ -9,11 +9,12 @@ mod search;
 use std::str::FromStr;
 
 use serde_json::json;
-use strum::{EnumIter, EnumMessage, EnumString, VariantNames};
+use strum::{Display, EnumIter, EnumMessage, EnumString};
 
 use crate::{
     audio,
     buffer::instance::{Cursor, Selection, TextAttributes, VirtualSpan},
+    commands,
     lsp::types::DiagnosticSeverity,
     state::EditorState,
 };
@@ -65,9 +66,10 @@ pub fn open_info_modal_in_rsl(state: &mut EditorState, content: &str) {
     );
 }
 
-#[derive(Debug, Clone, EnumIter, EnumMessage, EnumString, VariantNames)]
+#[derive(Debug, Clone, Display, EnumIter, EnumMessage, EnumString)]
 #[strum(serialize_all = "kebab-case", ascii_case_insensitive)]
 pub enum Action {
+    #[strum(message = "Quit Rift")]
     Quit,
     SetBufferContent(u32, String),
     InsertBufferInput(String),
@@ -81,31 +83,48 @@ pub enum Action {
     InsertText(String, Cursor),
     DeleteText(Selection),
     InsertNewLineAtCursor,
+    #[strum(message = "Enter insert mode")]
     EnterInsertMode,
+    #[strum(message = "Exit insert mode")]
     QuitInsertMode,
+    #[strum(message = "Delete selection and enter insert mode")]
     DeleteSelectionAndEnterInsertMode,
+    #[strum(message = "Add line below and enter insert mode")]
     AddNewLineBelowAndEnterInsertMode,
+    #[strum(message = "Indent selection")]
     AddIndent,
+    #[strum(message = "Remove indent")]
     RemoveIndent,
+    #[strum(message = "Toggle comment")]
     ToggleComment,
     SetActiveBuffer(u32),
     GetActiveBuffer,
+    #[strum(message = "Cycle to next buffer")]
     CycleNextBuffer,
+    #[strum(message = "Cycle to previous buffer")]
     CyclePreviousBuffer,
+    #[strum(message = "Close current buffer")]
     CloseCurrentBuffer,
+    #[strum(message = "Save current buffer")]
     SaveCurrentBuffer,
+    #[strum(message = "Run current buffer (RSL)")]
     RunCurrentBuffer,
     RunSource(String),
     Select(Selection),
+    #[strum(message = "Select current line")]
     SelectAndExtendCurrentLine,
+    #[strum(message = "Select entire buffer")]
     SelectBuffer,
+    #[strum(message = "Select to end of word")]
     SelectTillEndOfWord,
+    #[strum(message = "Extend selection to end of word")]
     ExtendSelectTillEndOfWord,
     CreateBufferFromFile(String),
     CreateSpecialBuffer(String),
     OpenFile(String),
     ListBuffers,
     GetActions,
+    #[strum(message = "Format buffer (LSP)")]
     FormatCurrentBuffer,
     MoveCursorDown,
     MoveCursorUp,
@@ -119,49 +138,77 @@ pub enum Action {
     MoveCursorLineEnd,
     ExtendCursorLineStart,
     ExtendCursorLineEnd,
+    #[strum(message = "Go to buffer start")]
     GoToBufferStart,
+    #[strum(message = "Go to buffer end")]
     GoToBufferEnd,
+    #[strum(message = "Clear selection")]
     Unselect,
+    #[strum(message = "LSP hover")]
     LSPHover,
+    #[strum(message = "LSP completion")]
     LSPCompletion,
+    #[strum(message = "LSP signature help")]
     LSPSignatureHelp,
+    #[strum(message = "Go to definition")]
     GoToDefinition,
     GetDefinitions,
+    #[strum(message = "Go to references")]
     GoToReferences,
     GetReferences,
     DeletePreviousCharacter,
     DeleteNextCharacter,
+    #[strum(message = "Delete selection")]
     DeleteSelection,
     AddTab,
+    #[strum(message = "Undo")]
     Undo,
+    #[strum(message = "Redo")]
     Redo,
+    #[strum(message = "Copy to register")]
     CopyToRegister,
+    #[strum(message = "Copy to system clipboard")]
     CopyToClipboard,
+    #[strum(message = "Paste from register")]
     PasteFromRegister,
+    #[strum(message = "Paste from system clipboard")]
     PasteFromClipboard,
     SetSearchQuery(String),
+    #[strum(message = "Search in buffer")]
     SetSearchQueryFromSelectionOrPrompt,
+    #[strum(message = "Find next match")]
     FindNextWithQuery,
+    #[strum(message = "Search workspace")]
     SearchWorkspace,
     GetWorkspaceDiagnostics,
+    #[strum(message = "Workspace diagnostics")]
     WorkspaceDiagnostics,
     RunAction(String),
+    #[strum(message = "Command palette")]
     OpenCommandDispatcher,
+    #[strum(message = "Keybind help")]
     KeybindHelp,
+    #[strum(message = "Increase font size")]
     IncreaseFontSize,
+    #[strum(message = "Decrease font size")]
     DecreaseFontSize,
+    #[strum(message = "Scroll down")]
     ScrollDown,
+    #[strum(message = "Scroll up")]
     ScrollUp,
     Log(String),
     SetInitRslComplete,
-    RegisterGlobalKeybind(String, String),
-    RegisterBufferKeybind(u32, String, String),
+    RegisterGlobalKeybind(String, String, String),
+    RegisterBufferKeybind(u32, String, String, String),
     RegisterBufferInputHook(u32, String),
     Tts(String),
+    #[strum(message = "Read buffer aloud (TTS)")]
     TtsBuffer,
     #[strum(disabled)]
     StartTranscription(audio::TranscriptionCallback),
+    #[strum(message = "Stop voice transcription")]
     StopTranscription,
+    #[strum(message = "Insert voice transcription")]
     InsertTranscription,
     AddTestVirtualSpans,
     AddTestMultilineVirtualSpan,
@@ -440,11 +487,8 @@ pub fn perform_action(action: Action, state: &mut EditorState) -> Option<String>
             return Some(size.to_string());
         }
         Action::GetActions => {
-            let actions: Vec<String> = Action::VARIANTS
-                .iter()
-                .map(|action| action.to_string())
-                .collect();
-            return Some(serde_json::to_string(&actions).unwrap());
+            let entries = commands::palette_entries(state);
+            return Some(serde_json::to_string(&entries).unwrap());
         }
         Action::GetWorkspaceDiagnostics => {
             let mut workspace_diagnostics: Vec<WorkspaceDiagnosticEntry> = vec![];
@@ -474,13 +518,7 @@ pub fn perform_action(action: Action, state: &mut EditorState) -> Option<String>
             );
         }
         Action::KeybindHelp => {
-            let help_content = state
-                .keybind_handler
-                .global_keybinds
-                .iter()
-                .map(|keybind| keybind.definition.clone())
-                .collect::<Vec<_>>()
-                .join("\n");
+            let help_content = commands::format_help(&commands::command_entries(state));
             open_info_modal_in_rsl(state, &help_content);
         }
         Action::IncreaseFontSize => {
@@ -495,15 +533,18 @@ pub fn perform_action(action: Action, state: &mut EditorState) -> Option<String>
         Action::SetInitRslComplete => {
             state.init_rsl_complete = true;
         }
-        Action::RegisterGlobalKeybind(definition, function_id) => {
+        Action::RegisterGlobalKeybind(definition, function_id, display_name) => {
             state
                 .keybind_handler
-                .register_global_keybind(&definition, &function_id);
+                .register_global_keybind(&definition, &function_id, &display_name);
         }
-        Action::RegisterBufferKeybind(buffer_id, definition, function_id) => {
-            state
-                .keybind_handler
-                .register_buffer_keybind(buffer_id, &definition, &function_id);
+        Action::RegisterBufferKeybind(buffer_id, definition, function_id, display_name) => {
+            state.keybind_handler.register_buffer_keybind(
+                buffer_id,
+                &definition,
+                &function_id,
+                &display_name,
+            );
         }
         Action::RegisterBufferInputHook(buffer_id, function_id) => {
             let (buffer, _instance) = state.get_buffer_by_id_mut(buffer_id);

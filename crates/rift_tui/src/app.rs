@@ -498,7 +498,13 @@ impl App {
                     " {} ",
                     self.state.log_messages.last().unwrap_or(&String::new())
                 );
-                let right_len = cursor_label.chars().count()
+                let hint_label = if self.state.keybind_handler.running_sequence.is_empty() {
+                    " ? help  : commands "
+                } else {
+                    ""
+                };
+                let right_len = hint_label.chars().count()
+                    + cursor_label.chars().count()
                     + modified_label.chars().count()
                     + keybind_label.chars().count()
                     + log_label.chars().count();
@@ -511,14 +517,20 @@ impl App {
                     .split(v_layout[1]);
                 let left_status =
                     widgets::Paragraph::new(text::Line::from(left_spans)).style(status_bar_style);
-                let right_status = widgets::Paragraph::new(text::Line::from(vec![
-                    cursor_label.into(),
-                    modified_label.into(),
-                    keybind_label.into(),
-                    log_label.into(),
-                ]))
-                .style(status_bar_style)
-                .alignment(ratatui::layout::Alignment::Right);
+                let mut right_spans = vec![];
+                if !hint_label.is_empty() {
+                    right_spans.push(text::Span::styled(
+                        hint_label,
+                        Style::default().add_modifier(Modifier::DIM),
+                    ));
+                }
+                right_spans.push(cursor_label.into());
+                right_spans.push(modified_label.into());
+                right_spans.push(keybind_label.into());
+                right_spans.push(log_label.into());
+                let right_status = widgets::Paragraph::new(text::Line::from(right_spans))
+                    .style(status_bar_style)
+                    .alignment(ratatui::layout::Alignment::Right);
                 frame.render_widget(left_status, status_layout[0]);
                 frame.render_widget(right_status, status_layout[1]);
             }

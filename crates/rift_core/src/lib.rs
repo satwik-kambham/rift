@@ -2,6 +2,7 @@ pub mod actions;
 pub mod audio;
 pub mod buffer;
 pub mod cli;
+pub mod commands;
 pub mod concurrent;
 pub mod io;
 pub mod keybinds;

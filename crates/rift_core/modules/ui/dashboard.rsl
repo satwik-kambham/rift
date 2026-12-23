@@ -1,22 +1,66 @@
 # Dashboard
 
-let dashboard = {"id": -1, "text": "
-Welcome to rift!
+let dashboard = {"id": -1, "entries": null}
 
-Basic Keybinds:
+# Essential commands shown on the startup dashboard, matched against the
+# live command listing so key sequences never drift from the real keybinds.
+# "action" matches a native action id, "function" matches an RSL-registered
+# global keybind function name.
+let dashboardEssentials = [
+    ["action", "enter-insert-mode"],
+    ["action", "quit-insert-mode"],
+    ["action", "save-current-buffer"],
+    ["action", "quit"],
+    ["function", "createFuzzyFileFinder"],
+    ["function", "createFileExplorer"],
+    ["function", "createSwitchBuffer"]
+]
 
-esc - Quit Insert Mode
-i - Enter Insert Mode
-space q - Quit
-space f - Fuzzy File Picker
-space F - File Explorer
-space b - Switch Buffer
-"}
+fn dashboardFindByAction(entries, actionId) {
+    for entry in entries {
+        if entry["action_id"] == actionId { return entry }
+    }
+    return null
+}
+
+fn dashboardFindByFunction(entries, functionName) {
+    for entry in entries {
+        if entry["rsl_function_name"] == functionName { return entry }
+    }
+    return null
+}
 
 fn renderDashboard() {
     let dashboardId = dashboard["id"]
     if dashboardId == -1 { return null }
-    let content = dashboard["text"]
+    if dashboard["entries"] == null {
+        dashboard["entries"] = fromJson(getActions())
+    }
+    let entries = dashboard["entries"]
+
+    let content = "Welcome to Rift!\n\nEssential keybinds:\n"
+    for essential in dashboardEssentials {
+        let kind = essential[0]
+        let id = essential[1]
+        let entry = null
+        if kind == "action" {
+            entry = dashboardFindByAction(entries, id)
+        } else {
+            entry = dashboardFindByFunction(entries, id)
+        }
+        if entry != null {
+            content = content + "\n  " + entry["keys"] + " - " + entry["label"]
+        }
+    }
+
+    let helpKeys = "?"
+    let helpEntry = dashboardFindByAction(entries, "keybind-help")
+    if helpEntry != null { helpKeys = helpEntry["keys"] }
+    let paletteKeys = ":"
+    let paletteEntry = dashboardFindByAction(entries, "open-command-dispatcher")
+    if paletteEntry != null { paletteKeys = paletteEntry["keys"] }
+    content = content + "\n\nPress " + helpKeys + " for all keybinds, " + paletteKeys + " for the command palette."
+
     state.setViewportBufferContent(dashboardId, content)
 }
 

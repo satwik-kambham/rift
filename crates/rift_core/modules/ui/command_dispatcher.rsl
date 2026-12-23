@@ -2,6 +2,15 @@
 
 let commandDispatcher = {"id": -1, "input": "", "all": [], "results": [], "selected": 0, "previous_buffer_id": -1}
 
+fn commandDispatcherEntryDisplay(entry) {
+    let label = entry["label"]
+    let keys = entry["keys"]
+    if keys != null and stringLen(keys) > 0 {
+        return label + "  [" + keys + "]"
+    }
+    return label
+}
+
 fn renderCommandDispatcher() {
     listPanelRender({
         "title": "⚡ Command Palette",
@@ -12,20 +21,20 @@ fn renderCommandDispatcher() {
         "selected_index": commandDispatcher["selected"],
         "reserved_lines": 5,
         "empty_text": "No commands",
-        "buffer_id": commandDispatcher["id"]
+        "buffer_id": commandDispatcher["id"],
+        "entry_to_string": commandDispatcherEntryDisplay
     })
 }
 
 fn commandDispatcherFilterResults() {
     let results = []
     let query = stringToLower(commandDispatcher["input"])
-    let allActions = commandDispatcher["all"]
+    let allEntries = commandDispatcher["all"]
 
-    for action in allActions {
-        let actionLower = stringToLower(action)
-
-        if stringLen(query) == 0 or stringContains(actionLower, query) {
-            arrayPushBack(results, action)
+    for entry in allEntries {
+        let haystack = stringToLower(entry["label"] + " " + entry["action_id"] + " " + entry["keys"])
+        if stringLen(query) == 0 or stringContains(haystack, query) {
+            arrayPushBack(results, entry)
         }
     }
 
@@ -57,14 +66,19 @@ fn commandDispatcherSelect() {
     let results = commandDispatcher["results"]
     let selected = commandDispatcher["selected"]
     if selected < arrayLen(results) {
-        let action = results[selected]
+        let entry = results[selected]
         let previousBufferId = commandDispatcher["previous_buffer_id"]
         commandDispatcherClearInput()
         if previousBufferId != -1 {
             setActiveBuffer(previousBufferId)
         }
         runAction("quit-insert-mode")
-        runAction(action)
+        let functionId = entry["rsl_function_id"]
+        if functionId != null {
+            runFunctionById(functionId)
+        } else {
+            runAction(entry["action_id"])
+        }
     }
 }
 
