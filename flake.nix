@@ -43,7 +43,6 @@
           fzf
           ripgrep
           fd
-          ffmpeg
         ];
 
         alsaPluginDir = pkgs.runCommand "alsa-plugins-merged" { } ''
