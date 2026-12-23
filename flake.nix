@@ -32,8 +32,6 @@
           rust-analyzer
           nixfmt
           just
-          cargo-flamegraph
-          perf
 
           openssl
           pkg-config
@@ -41,9 +39,6 @@
           alsa-lib
           alsa-plugins
           pipewire
-
-          clang
-          wild
 
           fzf
           ripgrep

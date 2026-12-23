@@ -8,17 +8,3 @@ target/
 
 # MSVC Windows builds of rustc generate these, which store debugging information
 *.pdb
-
-# Local env files
-.env
-
-# Nix build results
-result
-
-# Profiling artifacts
-flamegraph.svg
-perf.data
-perf.data.old
-
-# Reports
-docs/reports/

@@ -22,8 +22,8 @@ Other paths:
 Setup depends on the platform you are on:
 
 - **Linux:** use the Nix devshell. Run `nix develop` before any
-  `cargo` or `just` command. The flake supplies the Rust toolchain, clang, the `wild`
-  linker, ALSA/PipeWire, OpenSSL, and the runtime tools (`fzf`, `ripgrep`, `fd`, `ffmpeg`).
+  `cargo` or `just` command. The flake supplies the Rust toolchain, ALSA/PipeWire,
+  OpenSSL, and the runtime tools (`fzf`, `ripgrep`, `fd`, `ffmpeg`).
   Do not install these yourself.
 - **macOS and Windows:** do not use Nix and do not try to install anything. Assume all
   dependencies (Rust toolchain, compilers, system libraries, runtime tools) are already
@@ -48,7 +48,6 @@ A `justfile` wraps common workflows — run `just` or `just --list` to list all 
 | Run TUI | `just run-tui` (release) |
 | Run TUI (minimal) | `just run-tui-minimal` (`--no-lsp --no-audio`) |
 | Release build | `just build-release` |
-| Flamegraph | `just flamegraph-tui` / `just flamegraph-tui-debug` |
 | Clean | `just clean` |
 
 ## Validating Changes
