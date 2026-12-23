@@ -21,7 +21,5 @@ flamegraph.svg
 perf.data
 perf.data.old
 
-.claude/worktrees/
-
 # Reports
 docs/reports/
