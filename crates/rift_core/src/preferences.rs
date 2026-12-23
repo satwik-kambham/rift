@@ -70,10 +70,8 @@ impl Default for Preferences {
 impl Preferences {
     pub fn get_comment_token(language: Language) -> String {
         match language {
-            Language::RSL | Language::Python | Language::TOML | Language::Nix => "# ",
+            Language::RSL | Language::Python | Language::TOML => "# ",
             Language::Rust
-            | Language::Zig
-            | Language::Dart
             | Language::Javascript
             | Language::Typescript
             | Language::C

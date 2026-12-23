@@ -96,8 +96,6 @@ pub enum Language {
     Python,
     Markdown,
     TOML,
-    Nix,
-    Dart,
     HTML,
     CSS,
     Javascript,
@@ -107,7 +105,6 @@ pub enum Language {
     JSON,
     C,
     CPP,
-    Zig,
 }
 
 /// Types of highlighted tokens

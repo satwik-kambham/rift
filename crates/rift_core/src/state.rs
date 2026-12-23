@@ -305,8 +305,6 @@ impl EditorState {
         let command: Option<(&str, &[&str])> = match language {
             Language::Rust => Some(("rust-analyzer", &[])),
             Language::Python => Some(("uv", &["run", "pylsp"])),
-            Language::Dart => Some(("dart", &["language-server", "--client-id=rift"])),
-            Language::Zig => Some(("zls", &[])),
             _ => None,
         };
         if let Some(command) = command {
@@ -374,8 +372,6 @@ impl EditorState {
                 Language::Python => "python",
                 Language::Rust => "rust",
                 Language::Markdown => "markdown",
-                Language::Dart => "dart",
-                Language::Nix => "nix",
                 Language::HTML => "html",
                 Language::CSS => "css",
                 Language::Javascript => "javascript",
@@ -384,7 +380,6 @@ impl EditorState {
                 Language::C => "c",
                 Language::CPP => "cpp",
                 Language::Vue => "vue",
-                Language::Zig => "zig",
                 _ => "",
             };
 
