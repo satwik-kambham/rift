@@ -12,6 +12,7 @@ use tokio::task::LocalSet;
 
 use rift_core::{
     actions::{Action, perform_action},
+    audio::{AudioRequest, AudioRequestKind, AudioResponse},
     buffer::instance::{HighlightType, TextAttributes},
     io::file_io::handle_file_event,
     lsp::{handle_lsp_message, types::DiagnosticSeverity},
@@ -23,6 +24,8 @@ use crate::util::color_from_rgb;
 
 pub(crate) struct App {
     pub state: EditorState,
+    audio: Option<rift_audio::RiftAudio>,
+    capture_handle: Option<rift_audio::CaptureHandle>,
 }
 
 impl App {
@@ -30,7 +33,21 @@ impl App {
         let mut state = EditorState::new(rt_handle);
         state.post_initialization();
 
-        Self { state }
+        let audio = if state.preferences.no_audio {
+            None
+        } else {
+            let mut audio = rift_audio::RiftAudio::new();
+            if let Err(err) = audio.open_output_stream() {
+                tracing::warn!(%err, "Failed to initialize TTS output stream");
+            }
+            Some(audio)
+        };
+
+        Self {
+            state,
+            audio,
+            capture_handle: None,
+        }
     }
 
     fn perform_action(&mut self, action: Action) -> String {
@@ -76,6 +93,9 @@ impl App {
                         handle_lsp_message(lsp_msg, &mut self.state);
                         self.state.update_view = true;
                     }
+                    Some(req) = self.state.audio_request_receiver.recv() => {
+                        self.handle_audio_request(req);
+                    }
                     Some(Ok(event)) = event_stream.next() => {
                         self.handle_crossterm_event(event);
                     }
@@ -84,6 +104,54 @@ impl App {
         });
 
         Ok(())
+    }
+
+    fn handle_audio_request(&mut self, req: AudioRequest) {
+        let AudioRequest { kind, response_tx } = req;
+        let response = match kind {
+            AudioRequestKind::StartCapture { device_id } => self.start_capture(device_id),
+            AudioRequestKind::StopCapture => self.stop_capture(),
+            AudioRequestKind::PlayAudio { bytes } => self.play_audio(bytes),
+        };
+        if response_tx.send(response).is_err() {
+            tracing::warn!("Audio response receiver dropped");
+        }
+    }
+
+    fn start_capture(&mut self, device_id: Option<String>) -> AudioResponse {
+        let Some(audio) = self.audio.as_ref() else {
+            return AudioResponse::Error("audio disabled".to_string());
+        };
+        if self.capture_handle.is_some() {
+            return AudioResponse::Error("capture already in progress".to_string());
+        }
+        match audio.start_capture(device_id) {
+            Ok(handle) => {
+                self.capture_handle = Some(handle);
+                AudioResponse::CaptureStarted
+            }
+            Err(err) => AudioResponse::Error(err.to_string()),
+        }
+    }
+
+    fn stop_capture(&mut self) -> AudioResponse {
+        let Some(mut handle) = self.capture_handle.take() else {
+            return AudioResponse::Error("no capture in progress".to_string());
+        };
+        match handle.stop() {
+            Ok(bytes) => AudioResponse::Captured(bytes),
+            Err(err) => AudioResponse::Error(err.to_string()),
+        }
+    }
+
+    fn play_audio(&mut self, bytes: Vec<u8>) -> AudioResponse {
+        let Some(audio) = self.audio.as_ref() else {
+            return AudioResponse::Error("audio disabled".to_string());
+        };
+        match audio.play_audio(bytes) {
+            Ok(()) => AudioResponse::Played,
+            Err(err) => AudioResponse::Error(err.to_string()),
+        }
     }
 
     fn handle_crossterm_event(&mut self, event: crossterm::event::Event) {

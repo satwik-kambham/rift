@@ -66,8 +66,9 @@ pub struct EditorState {
     pub lsp_handles: HashMap<Language, Arc<Mutex<LSPClientHandle>>>,
     pub lsp_message_receiver: mpsc::Receiver<LSPIncomingMessage>,
     lsp_message_sender: mpsc::Sender<LSPIncomingMessage>,
-    pub transcription_handle: Option<audio::TranscriptionHandle>,
-    pub audio_system: Option<rift_audio::RiftAudio>,
+    pub transcription_callback: Option<audio::TranscriptionCallback>,
+    pub audio_request_sender: mpsc::Sender<audio::AudioRequest>,
+    pub audio_request_receiver: mpsc::Receiver<audio::AudioRequest>,
 
     // LSP
     pub diagnostics: HashMap<String, types::PublishDiagnostics>,
@@ -97,6 +98,8 @@ impl EditorState {
         let (sender, receiver) = mpsc::channel::<AsyncResult>(32);
         let (file_event_sender, file_event_receiver) = mpsc::channel::<NotifyResult<Event>>(32);
         let (lsp_message_sender, lsp_message_receiver) = mpsc::channel::<LSPIncomingMessage>(32);
+        let (audio_request_sender, audio_request_receiver) =
+            mpsc::channel::<audio::AudioRequest>(32);
 
         let rt_handle_watcher = rt_handle.clone();
         let watcher = RecommendedWatcher::new(
@@ -159,8 +162,9 @@ impl EditorState {
             search_query: String::new(),
             lsp_handles: HashMap::new(),
             init_rsl_complete: false,
-            transcription_handle: None,
-            audio_system: None,
+            transcription_callback: None,
+            audio_request_sender,
+            audio_request_receiver,
             audio_recording: false,
         }
     }
@@ -171,14 +175,6 @@ impl EditorState {
         if let Err(err) = process_cli_args(cli_args, self) {
             tracing::error!(%err, "Failed to process CLI args");
         }
-
-        let mut audio_system = rift_audio::RiftAudio::new();
-        if !self.preferences.no_audio
-            && let Err(err) = audio_system.open_output_stream()
-        {
-            tracing::warn!(%err, "Failed to initialize TTS output stream");
-        }
-        self.audio_system = Some(audio_system);
 
         initialize_rsl(self);
     }

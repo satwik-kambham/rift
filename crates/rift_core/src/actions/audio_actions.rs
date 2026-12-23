@@ -33,43 +33,35 @@ pub fn start_transcription(
     state: &mut EditorState,
     callback: audio::TranscriptionCallback,
 ) -> Option<String> {
-    if let Some(handle) = state.transcription_handle.as_mut() {
-        handle.stop();
+    if state.transcription_callback.is_some() {
+        stop_transcription(state);
         warn!("Transcription already in progress");
-        state.audio_recording = false;
         return None;
     }
 
-    let Some(audio_system) = state.audio_system.as_ref() else {
-        state.audio_recording = false;
-        error!("Failed to start transcription: audio system is not available");
-        return None;
-    };
+    state.transcription_callback = Some(callback);
+    state.audio_recording = true;
 
-    match audio::start_transcription(
-        audio_system,
-        None,
-        callback,
-        &state.rt_handle,
-        state.async_handle.sender.clone(),
-    ) {
-        Ok(handle) => {
-            state.transcription_handle = Some(handle);
-            state.audio_recording = true;
-        }
-        Err(err) => {
-            state.audio_recording = false;
-            error!(%err, "Failed to start transcription");
-        }
+    if let Err(err) = audio::start_capture(state) {
+        state.transcription_callback = None;
+        state.audio_recording = false;
+        error!(%err, "Failed to start transcription");
     }
     None
 }
 
 pub fn stop_transcription(state: &mut EditorState) {
-    if let Some(handle) = state.transcription_handle.as_mut() {
-        handle.stop();
+    if !state.audio_recording {
+        return;
     }
     state.audio_recording = false;
+
+    if let Err(err) = audio::stop_capture(state) {
+        error!(%err, "Failed to stop transcription");
+        if let Some(callback) = state.transcription_callback.take() {
+            callback(Err(err), state);
+        }
+    }
 }
 
 pub fn insert_transcription(state: &mut EditorState) -> Option<String> {

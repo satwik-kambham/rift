@@ -1,12 +1,9 @@
 use std::{
-    fs::File,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicBool, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-use tokio::sync::mpsc::Sender;
+use tokio::sync::{mpsc::Sender, oneshot};
 use which::which;
 
 use crate::{
@@ -15,108 +12,168 @@ use crate::{
     state::EditorState,
 };
 
+/// A request from the core to the frontend's audio system.
+///
+/// Frontends own all audio device access; the core sends these requests over
+/// the audio request channel and awaits the outcome on `response_tx`.
+pub struct AudioRequest {
+    pub kind: AudioRequestKind,
+    pub response_tx: oneshot::Sender<AudioResponse>,
+}
+
+#[derive(Debug)]
+pub enum AudioRequestKind {
+    /// Start recording from the given input device, or the default one.
+    StartCapture { device_id: Option<String> },
+    /// Stop recording and return the captured WAV bytes.
+    StopCapture,
+    /// Play encoded audio bytes on the output device.
+    PlayAudio { bytes: Vec<u8> },
+}
+
+#[derive(Debug)]
+pub enum AudioResponse {
+    CaptureStarted,
+    Captured(Vec<u8>),
+    Played,
+    Error(String),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {
-    #[error(transparent)]
-    Audio(#[from] rift_audio::AudioError),
     #[error("audio I/O error: {0}")]
     Io(String),
     #[error("network error: {0}")]
     Network(String),
+    #[error("audio frontend error: {0}")]
+    Frontend(String),
 }
 
 pub type TranscriptionCallback = fn(Result<String, AudioError>, &mut EditorState);
 
-pub struct TranscriptionHandle {
-    capture: Option<rift_audio::CaptureHandle>,
-    path: PathBuf,
-    callback: TranscriptionCallback,
-    sender: Sender<AsyncResult>,
-    rt_handle: tokio::runtime::Handle,
-    stopped: AtomicBool,
+fn send_audio_request(
+    state: &EditorState,
+    kind: AudioRequestKind,
+) -> Result<oneshot::Receiver<AudioResponse>, AudioError> {
+    let (response_tx, response_rx) = oneshot::channel();
+    let request = AudioRequest { kind, response_tx };
+    state
+        .audio_request_sender
+        .try_send(request)
+        .map_err(|err| {
+            AudioError::Io(format!("Failed to send audio request to frontend: {err}"))
+        })?;
+    Ok(response_rx)
 }
 
-impl TranscriptionHandle {
-    pub fn stop(&mut self) {
-        if self.stopped.swap(true, Ordering::SeqCst) {
-            return;
-        }
+/// Sends a StartCapture request to the frontend and reports startup failures
+/// back through the async channel.
+pub fn start_capture(state: &EditorState) -> Result<(), AudioError> {
+    let response_rx =
+        send_audio_request(state, AudioRequestKind::StartCapture { device_id: None })?;
 
-        let Some(mut capture) = self.capture.take() else {
-            cleanup_temp_file(&self.path);
-            send_transcription_result(
-                Err(AudioError::Io("Audio capture missing".to_string())),
-                self.rt_handle.clone(),
-                self.sender.clone(),
-            );
-            return;
+    let rt = state.rt_handle.clone();
+    let sender = state.async_handle.sender.clone();
+    rt.spawn(async move {
+        let error = match response_rx.await {
+            Ok(AudioResponse::CaptureStarted) => None,
+            Ok(AudioResponse::Error(message)) => Some(AsyncError::Audio { message }),
+            Ok(_) => Some(AsyncError::Audio {
+                message: "Unexpected response to start capture request".to_string(),
+            }),
+            Err(_) => Some(AsyncError::Audio {
+                message: "Audio frontend dropped the start capture response".to_string(),
+            }),
         };
-
-        match capture.stop() {
-            Ok(bytes) => {
-                if let Err(err) = std::fs::write(&self.path, bytes) {
-                    cleanup_temp_file(&self.path);
-                    send_transcription_result(
-                        Err(AudioError::Io(err.to_string())),
-                        self.rt_handle.clone(),
-                        self.sender.clone(),
-                    );
-                    return;
-                }
-
-                transcribe_wav_file_with_handle(
-                    self.path.clone(),
-                    self.rt_handle.clone(),
-                    self.sender.clone(),
-                );
-            }
-            Err(err) => {
-                cleanup_temp_file(&self.path);
-                send_transcription_result(
-                    Err(AudioError::Audio(err)),
-                    self.rt_handle.clone(),
-                    self.sender.clone(),
-                );
-            }
+        if let Some(err) = error
+            && let Err(send_err) = sender
+                .send(AsyncResult {
+                    result: Err(err),
+                    callback: capture_start_failed_callback,
+                })
+                .await
+        {
+            tracing::warn!(%send_err, "Failed to forward capture start failure");
         }
+    });
+    Ok(())
+}
+
+fn capture_start_failed_callback(
+    result: Result<AsyncPayload, AsyncError>,
+    state: &mut EditorState,
+) {
+    if let Err(err) = result {
+        let audio_err = map_async_error(err);
+        tracing::error!(%audio_err, "Failed to start audio capture");
     }
+    state.transcription_callback = None;
+    state.audio_recording = false;
 }
 
-impl Drop for TranscriptionHandle {
-    fn drop(&mut self) {
-        self.stop();
+/// Sends a StopCapture request to the frontend and transcribes the returned
+/// audio, delivering the result through the async channel.
+pub fn stop_capture(state: &EditorState) -> Result<(), AudioError> {
+    let response_rx = send_audio_request(state, AudioRequestKind::StopCapture)?;
+
+    let rt = state.rt_handle.clone();
+    let sender = state.async_handle.sender.clone();
+    let rt_handle = rt.clone();
+    rt.spawn(async move {
+        let result = match response_rx.await {
+            Ok(AudioResponse::Captured(bytes)) => transcribe_bytes(bytes).await,
+            Ok(AudioResponse::Error(message)) => Err(AudioError::Frontend(message)),
+            Ok(_) => Err(AudioError::Io(
+                "Unexpected response to stop capture request".to_string(),
+            )),
+            Err(_) => Err(AudioError::Io(
+                "Audio frontend dropped the stop capture response".to_string(),
+            )),
+        };
+        send_transcription_result(result, rt_handle, sender);
+    });
+    Ok(())
+}
+
+async fn transcribe_bytes(data: Vec<u8>) -> Result<String, AudioError> {
+    const STT_URL: &str = "http://127.0.0.1:8000/stt";
+
+    let part = reqwest::multipart::Part::bytes(data)
+        .file_name("audio.wav")
+        .mime_str("audio/wav")
+        .map_err(|err| AudioError::Io(err.to_string()))?;
+    let form = reqwest::multipart::Form::new().part("file", part);
+
+    let client = reqwest::Client::new();
+    let response = client
+        .post(STT_URL)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|err| AudioError::Network(err.to_string()))?;
+
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|err| AudioError::Network(err.to_string()))?;
+
+    if !status.is_success() {
+        return Err(AudioError::Network(format!(
+            "POST {STT_URL} failed with status {}: {body}",
+            status.as_u16()
+        )));
     }
-}
 
-pub fn start_transcription(
-    audio_system: &rift_audio::RiftAudio,
-    device_id: Option<String>,
-    callback: TranscriptionCallback,
-    rt: &tokio::runtime::Handle,
-    sender: Sender<AsyncResult>,
-) -> Result<TranscriptionHandle, AudioError> {
-    let path = build_temp_path("wav");
-    File::create(&path).map_err(|err| AudioError::Io(err.to_string()))?;
+    #[derive(serde::Deserialize)]
+    struct TranscriptionResponse {
+        text: String,
+    }
 
-    let capture = audio_system.start_capture(device_id)?;
+    let response: TranscriptionResponse = serde_json::from_str(&body)
+        .map_err(|err| AudioError::Network(format!("Failed to parse response: {err}")))?;
 
-    Ok(TranscriptionHandle {
-        capture: Some(capture),
-        path,
-        callback,
-        sender,
-        rt_handle: rt.clone(),
-        stopped: AtomicBool::new(false),
-    })
-}
-
-pub fn build_temp_path(extension: &str) -> PathBuf {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis())
-        .unwrap_or(0);
-    let filename = format!("rift_{}_{}.{}", std::process::id(), timestamp, extension);
-    std::env::temp_dir().join(filename)
+    Ok(response.text)
 }
 
 pub fn convert_webm_to_wav(webm_path: &Path) -> Result<PathBuf, AudioError> {
@@ -142,76 +199,6 @@ pub fn convert_webm_to_wav(webm_path: &Path) -> Result<PathBuf, AudioError> {
     std::fs::remove_file(webm_path).map_err(|err| AudioError::Io(err.to_string()))?;
 
     Ok(wav_path)
-}
-
-fn cleanup_temp_file(path: &PathBuf) {
-    if let Err(err) = std::fs::remove_file(path)
-        && err.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(%err, path = %path.display(), "Failed to remove transcription temp file");
-    }
-}
-
-fn transcribe_wav_file_with_handle(
-    path: PathBuf,
-    rt_handle: tokio::runtime::Handle,
-    sender: Sender<AsyncResult>,
-) {
-    const STT_URL: &str = "http://127.0.0.1:8000/stt";
-    let sender_for_result = sender.clone();
-    let handle_for_result = rt_handle.clone();
-    rt_handle.spawn(async move {
-        let result = async {
-            let data =
-                tokio::fs::read(&path).await.map_err(|err| AudioError::Io(err.to_string()))?;
-
-            let part = reqwest::multipart::Part::bytes(data)
-                .file_name("audio.wav")
-                .mime_str("audio/wav")
-                .map_err(|err| AudioError::Io(err.to_string()))?;
-            let form = reqwest::multipart::Form::new().part("file", part);
-
-            let client = reqwest::Client::new();
-            let response = client
-                .post(STT_URL)
-                .multipart(form)
-                .send()
-                .await
-                .map_err(|err| AudioError::Network(err.to_string()))?;
-
-            let status = response.status();
-            let body = response
-                .text()
-                .await
-                .map_err(|err| AudioError::Network(err.to_string()))?;
-
-            if !status.is_success() {
-                return Err(AudioError::Network(format!(
-                    "POST {STT_URL} failed with status {}: {body}",
-                    status.as_u16()
-                )));
-            }
-
-            #[derive(serde::Deserialize)]
-            struct TranscriptionResponse {
-                text: String,
-            }
-
-            let response: TranscriptionResponse =
-                serde_json::from_str(&body).map_err(|err| {
-                    AudioError::Network(format!("Failed to parse response: {err}"))
-                })?;
-
-            Ok(response.text)
-        }
-        .await;
-
-        if let Err(err) = tokio::fs::remove_file(&path).await {
-            tracing::warn!(%err, path = %path.display(), "Failed to remove transcription temp file");
-        }
-
-        send_transcription_result(result, handle_for_result, sender_for_result);
-    });
 }
 
 pub fn transcribe_wav_file(path: PathBuf) -> Result<String, AudioError> {
@@ -290,10 +277,10 @@ fn send_transcription_result(
 }
 
 fn transcription_async_callback(result: Result<AsyncPayload, AsyncError>, state: &mut EditorState) {
-    let callback = match state.transcription_handle.as_ref() {
-        Some(handle) => handle.callback,
+    let callback = match state.transcription_callback {
+        Some(callback) => callback,
         None => {
-            tracing::warn!("Transcription handle missing; dropping result");
+            tracing::warn!("Transcription callback missing; dropping result");
             return;
         }
     };
@@ -305,7 +292,7 @@ fn transcription_async_callback(result: Result<AsyncPayload, AsyncError>, state:
         Err(err) => Err(map_async_error(err)),
     };
     callback(audio_result, state);
-    state.transcription_handle = None;
+    state.transcription_callback = None;
     state.audio_recording = false;
 }
 
@@ -379,10 +366,26 @@ fn tts_async_callback(result: Result<AsyncPayload, AsyncError>, state: &mut Edit
 }
 
 fn play_tts_audio(bytes: Vec<u8>, state: &EditorState) -> Result<(), AudioError> {
-    let audio_system = state
-        .audio_system
-        .as_ref()
-        .ok_or_else(|| AudioError::Io("Audio system is not available".to_string()))?;
+    let (response_tx, response_rx) = oneshot::channel();
+    let request = AudioRequest {
+        kind: AudioRequestKind::PlayAudio { bytes },
+        response_tx,
+    };
+    state
+        .audio_request_sender
+        .try_send(request)
+        .map_err(|err| AudioError::Io(format!("Failed to send play audio request: {err}")))?;
 
-    audio_system.play_audio(bytes).map_err(AudioError::Audio)
+    let rt = state.rt_handle.clone();
+    rt.spawn(async move {
+        match response_rx.await {
+            Ok(AudioResponse::Played) => {}
+            Ok(AudioResponse::Error(message)) => {
+                tracing::error!(%message, "TTS playback failed");
+            }
+            Ok(_) => tracing::warn!("Unexpected response to play audio request"),
+            Err(_) => tracing::warn!("Audio frontend dropped the play audio response"),
+        }
+    });
+    Ok(())
 }

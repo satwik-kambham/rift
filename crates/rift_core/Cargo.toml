@@ -10,7 +10,6 @@ publish.workspace = true
 [dependencies]
 rsl = { path = "../rsl", features = ["rift_rpc"] }
 rift_rpc = { path = "../rift_rpc" }
-rift_audio = { path = "../rift_audio" }
 
 tarpc = { workspace = true }
 futures = { workspace = true }
