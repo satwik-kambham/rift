@@ -489,7 +489,10 @@ impl Parser {
                     identifier_span,
                 )));
             }
-            return Ok(Box::new(expression::VariableExpression::new(identifier)));
+            return Ok(Box::new(expression::VariableExpression::new(
+                identifier,
+                identifier_span,
+            )));
         }
 
         if consume_token!(self, TokenType::LeftParentheses) {

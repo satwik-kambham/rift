@@ -41,16 +41,24 @@ impl Environment {
         }
     }
 
-    pub fn get_value(&self, name: &str) -> Primitive {
+    /// Resolves a name through the scope chain, returning None when the name
+    /// is not declared in any enclosing environment.
+    pub fn lookup(&self, name: &str) -> Option<Primitive> {
         if let Some(value) = self.values.borrow().get(name) {
-            return value.0.clone();
+            return Some(value.0.clone());
         }
 
         if let Some(parent) = &self.parent {
-            return parent.get_value(name);
+            return parent.lookup(name);
         }
 
-        Primitive::Null
+        None
+    }
+
+    /// Lenient read used for call resolution: a missing name yields null so
+    /// the caller can fall through to native/RPC dispatch.
+    pub fn get_value(&self, name: &str) -> Primitive {
+        self.lookup(name).unwrap_or(Primitive::Null)
     }
 
     pub fn get_exported_values(&self) -> Table {

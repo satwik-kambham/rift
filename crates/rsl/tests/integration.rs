@@ -43,3 +43,52 @@ fn rsl_scripts() {
         run_rsl_script(script);
     }
 }
+
+fn run_rsl_source(source: &str) -> Result<(), rsl::errors::RSLError> {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let mut rsl = rsl::RSL::new(None, rt.handle().clone(), HashMap::new());
+    rsl.run(source.to_string())
+}
+
+#[test]
+fn undefined_variable_read_is_an_error() {
+    let err = run_rsl_source("let x = 1\nlet z = x + y").unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("Undefined variable 'y'"),
+        "unexpected error: {message}"
+    );
+}
+
+#[test]
+fn declared_null_and_table_misses_still_read_as_null() {
+    run_rsl_source("let x = null\nassert(isNull(x))").unwrap();
+    run_rsl_source("let t = {}\nassert(isNull(t[\"missing\"]))").unwrap();
+}
+
+#[test]
+fn unknown_callee_keeps_function_not_found_error() {
+    // Call resolution stays lenient so native/RPC dispatch is unaffected: an
+    // unknown callee must not surface as an undefined-variable read.
+    let err = run_rsl_source("foo(1)").unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("Function 'foo' not found"),
+        "unexpected error: {message}"
+    );
+}
+
+#[test]
+fn loop_body_locals_do_not_leak() {
+    // A `let` inside a while body is scoped to that iteration; reading it
+    // after the loop is an undefined-variable error.
+    let err = run_rsl_source(
+        "let i = 0\nwhile i < 1 {\n    let inner = i\n    i = i + 1\n}\nlet z = inner",
+    )
+    .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("Undefined variable 'inner'"),
+        "unexpected error: {message}"
+    );
+}

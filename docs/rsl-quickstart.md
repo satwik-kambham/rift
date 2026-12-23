@@ -13,7 +13,7 @@ let x = 10  # Inline comment
 
 | Type | Examples | Notes |
 |------|----------|-------|
-| `null` | `null` | Default value for undeclared variables |
+| `null` | `null` | Result of missing table keys and functions like `getEnvVar`; reading an undeclared variable is a runtime error |
 | `bool` | `true`, `false` | |
 | `number` | `42`, `3.14`, `-0.5` | 64-bit float internally |
 | `string` | `"hello"`, `""` | Supports `\n`, `\t`, `\\`, `\"` escapes |
@@ -41,7 +41,7 @@ Values are copied on assignment except for functions, arrays, and tables which a
 
 ### Scoping
 
-`let` creates a new variable in the current block. Without `let`, assignment modifies the nearest existing variable in the scope chain.
+`let` creates a new variable in the current block. Without `let`, assignment modifies the nearest existing variable in the scope chain. Reading or assigning a variable that has never been declared is a runtime error.
 
 ```rsl
 let a = 1

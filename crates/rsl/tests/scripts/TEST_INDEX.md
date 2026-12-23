@@ -44,7 +44,7 @@ Scripts run in alphabetical order. A failing `assert()` or
 - **`assert()` requires a boolean**: Not truthy/falsy. `assert(1)` is a type error.
 - **f64 precision**: Numbers are 64-bit floats. Integers are exact up to 2^53, but avoid exact equality on results prone to rounding (e.g., `0.1 + 0.2`).
 - **Table key order is nondeterministic**: `tableKeys` returns keys from a HashMap. Don't depend on iteration order.
-- **No error-path testing**: The harness panics on runtime errors, so you cannot test that invalid operations produce errors. You can test error *values* returned by functions (e.g., `fromJson("bad")` returns an error primitive).
+- **No error-path testing**: The harness panics on runtime errors, so you cannot test that invalid operations produce errors. You can test error *values* returned by functions (e.g., `fromJson("bad")` returns an error primitive). Runtime errors themselves (e.g., reading an undefined variable) are covered by Rust tests in `tests/integration.rs`.
 - **No I/O or network tests**: File/network natives require real resources and are not covered here.
 
 ## Adding New Tests

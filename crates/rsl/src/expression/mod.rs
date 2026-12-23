@@ -47,11 +47,12 @@ impl Expression for LiteralExpression {
 
 pub struct VariableExpression {
     identifier: String,
+    span: Span,
 }
 
 impl VariableExpression {
-    pub fn new(identifier: String) -> Self {
-        Self { identifier }
+    pub fn new(identifier: String, span: Span) -> Self {
+        Self { identifier, span }
     }
 }
 
@@ -61,7 +62,15 @@ impl Expression for VariableExpression {
         environment: Rc<Environment>,
         _rsl: &mut RSL,
     ) -> Result<Primitive, RuntimeError> {
-        Ok(environment.get_value(&self.identifier))
+        environment.lookup(&self.identifier).ok_or_else(|| {
+            RuntimeError::new(
+                format!(
+                    "Undefined variable '{}'; use let to define it first",
+                    self.identifier
+                ),
+                self.span.clone(),
+            )
+        })
     }
 }
 

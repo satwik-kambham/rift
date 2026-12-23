@@ -159,13 +159,17 @@ while a < 3 {
 }
 assertEqual(product, 9)
 
-# While creates a fresh scope each iteration (let-declared vars don't persist)
+# While creates a fresh scope each iteration: a `let` inside the body must not
+# leave a binding that later iterations or bare assignments can see.
 let iter = 0
+let inner = -1
 while iter < 3 {
-    assertEqual(inner, null)
-    let inner = iter
+    inner = iter           # bare assignment resolves to the OUTER `inner`
+    let inner = 99         # shadows the outer only within this iteration
+    assertEqual(inner, 99)
     iter = iter + 1
 }
+assertEqual(inner, 2)      # the outer saw every iteration's bare assignment
 
 # Basic for loop
 let total = 0
