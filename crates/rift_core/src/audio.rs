@@ -1,10 +1,4 @@
-use std::{
-    path::{Path, PathBuf},
-    process::Command,
-};
-
 use tokio::sync::{mpsc::Sender, oneshot};
-use which::which;
 
 use crate::{
     concurrent::web_api,
@@ -156,75 +150,6 @@ async fn transcribe_bytes(data: Vec<u8>) -> Result<String, AudioError> {
     let body = response
         .text()
         .await
-        .map_err(|err| AudioError::Network(err.to_string()))?;
-
-    if !status.is_success() {
-        return Err(AudioError::Network(format!(
-            "POST {STT_URL} failed with status {}: {body}",
-            status.as_u16()
-        )));
-    }
-
-    #[derive(serde::Deserialize)]
-    struct TranscriptionResponse {
-        text: String,
-    }
-
-    let response: TranscriptionResponse = serde_json::from_str(&body)
-        .map_err(|err| AudioError::Network(format!("Failed to parse response: {err}")))?;
-
-    Ok(response.text)
-}
-
-pub fn convert_webm_to_wav(webm_path: &Path) -> Result<PathBuf, AudioError> {
-    if which("ffmpeg").is_err() {
-        return Err(AudioError::Io("ffmpeg not found".to_string()));
-    }
-
-    let wav_path = webm_path.with_extension("wav");
-
-    let output = Command::new("ffmpeg")
-        .args(["-y", "-i"])
-        .arg(webm_path)
-        .args(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
-        .arg(&wav_path)
-        .output()
-        .map_err(|err| AudioError::Io(err.to_string()))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(AudioError::Io(format!("ffmpeg failed: {stderr}")));
-    }
-
-    std::fs::remove_file(webm_path).map_err(|err| AudioError::Io(err.to_string()))?;
-
-    Ok(wav_path)
-}
-
-pub fn transcribe_wav_file(path: PathBuf) -> Result<String, AudioError> {
-    const STT_URL: &str = "http://127.0.0.1:8000/stt";
-
-    let data = std::fs::read(&path).map_err(|err| AudioError::Io(err.to_string()))?;
-
-    let client = reqwest::blocking::Client::builder()
-        .timeout(None)
-        .build()
-        .map_err(|err| AudioError::Io(err.to_string()))?;
-    let part = reqwest::blocking::multipart::Part::bytes(data)
-        .file_name("audio.wav")
-        .mime_str("audio/wav")
-        .map_err(|err| AudioError::Io(err.to_string()))?;
-    let form = reqwest::blocking::multipart::Form::new().part("file", part);
-
-    let response = client
-        .post(STT_URL)
-        .multipart(form)
-        .send()
-        .map_err(|err| AudioError::Network(err.to_string()))?;
-
-    let status = response.status();
-    let body = response
-        .text()
         .map_err(|err| AudioError::Network(err.to_string()))?;
 
     if !status.is_success() {
