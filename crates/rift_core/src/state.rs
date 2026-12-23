@@ -7,7 +7,6 @@ use std::{
 use clap::Parser;
 use copypasta::ClipboardContext;
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Result as NotifyResult, Watcher};
-use rodio::OutputStreamBuilder;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
 
@@ -68,7 +67,7 @@ pub struct EditorState {
     pub lsp_message_receiver: mpsc::Receiver<LSPIncomingMessage>,
     lsp_message_sender: mpsc::Sender<LSPIncomingMessage>,
     pub transcription_handle: Option<audio::TranscriptionHandle>,
-    pub tts_output_stream: Option<rodio::OutputStream>,
+    pub audio_system: Option<rift_audio::RiftAudio>,
 
     // LSP
     pub diagnostics: HashMap<String, types::PublishDiagnostics>,
@@ -161,7 +160,7 @@ impl EditorState {
             lsp_handles: HashMap::new(),
             init_rsl_complete: false,
             transcription_handle: None,
-            tts_output_stream: None,
+            audio_system: None,
             audio_recording: false,
         }
     }
@@ -173,18 +172,13 @@ impl EditorState {
             tracing::error!(%err, "Failed to process CLI args");
         }
 
-        if !self.preferences.no_audio {
-            self.tts_output_stream = match OutputStreamBuilder::open_default_stream() {
-                Ok(mut stream) => {
-                    stream.log_on_drop(false);
-                    Some(stream)
-                }
-                Err(err) => {
-                    tracing::warn!(%err, "Failed to initialize TTS output stream");
-                    None
-                }
-            };
+        let mut audio_system = rift_audio::RiftAudio::new();
+        if !self.preferences.no_audio
+            && let Err(err) = audio_system.open_output_stream()
+        {
+            tracing::warn!(%err, "Failed to initialize TTS output stream");
         }
+        self.audio_system = Some(audio_system);
 
         initialize_rsl(self);
     }

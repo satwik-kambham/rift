@@ -2194,6 +2194,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rift_audio"
+version = "1.0.23"
+dependencies = [
+ "cpal 0.17.1",
+ "hound",
+ "rodio",
+ "thiserror 2.0.18",
+ "tracing",
+]
+
+[[package]]
 name = "rift_core"
 version = "1.0.23"
 dependencies = [
@@ -2201,14 +2212,12 @@ dependencies = [
  "bitflags 2.11.0",
  "clap",
  "copypasta",
- "cpal 0.17.1",
  "futures",
- "hound",
  "include_dir",
  "notify",
  "reqwest",
+ "rift_audio",
  "rift_rpc",
- "rodio",
  "ropey",
  "rsl",
  "serde",

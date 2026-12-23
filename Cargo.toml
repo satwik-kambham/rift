@@ -2,6 +2,7 @@
 resolver = "3"
 
 members = [
+  "crates/rift_audio",
   "crates/rift_core",
   "crates/rift_tui",
   "crates/rsl",
@@ -39,6 +40,9 @@ tracing = "0.1.41"
 tracing-appender = "0.2.3"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 include_dir = "0.7.4"
+cpal = "0.17.1"
+hound = "3.5.1"
+rodio = "0.21.1"
 
 [workspace.metadata.crane]
 name = "rift-workspace"

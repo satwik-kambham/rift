@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 rsl = { path = "../rsl", features = ["rift_rpc"] }
 rift_rpc = { path = "../rift_rpc" }
+rift_audio = { path = "../rift_audio" }
 
 tarpc = { workspace = true }
 futures = { workspace = true }
@@ -29,9 +30,6 @@ copypasta = "0.10.1"
 notify = "8.0.0"
 which = "7.0.2"
 ropey = "1.6.1"
-cpal = "0.17.1"
-hound = "3.5.1"
-rodio = "0.21.1"
 include_dir = { workspace = true }
 
 tree-sitter = "0.23.0"

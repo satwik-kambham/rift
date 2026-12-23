@@ -40,7 +40,14 @@ pub fn start_transcription(
         return None;
     }
 
+    let Some(audio_system) = state.audio_system.as_ref() else {
+        state.audio_recording = false;
+        error!("Failed to start transcription: audio system is not available");
+        return None;
+    };
+
     match audio::start_transcription(
+        audio_system,
         None,
         callback,
         &state.rt_handle,

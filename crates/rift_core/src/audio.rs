@@ -1,19 +1,11 @@
 use std::{
     fs::File,
-    io::{BufReader, BufWriter, Cursor},
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use cpal::{
-    SampleFormat, Stream, StreamConfig,
-    traits::{DeviceTrait, HostTrait, StreamTrait},
-};
 use tokio::sync::mpsc::Sender;
 use which::which;
 
@@ -23,22 +15,12 @@ use crate::{
     state::EditorState,
 };
 
-#[derive(Debug, Clone)]
-pub struct InputDeviceInfo {
-    pub id: String,
-    pub name: String,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {
-    #[error("audio device error: {0}")]
-    Device(String),
-    #[error("audio configuration error: {0}")]
-    Config(String),
+    #[error(transparent)]
+    Audio(#[from] rift_audio::AudioError),
     #[error("audio I/O error: {0}")]
     Io(String),
-    #[error("wav error: {0}")]
-    Wav(String),
     #[error("network error: {0}")]
     Network(String),
 }
@@ -46,8 +28,7 @@ pub enum AudioError {
 pub type TranscriptionCallback = fn(Result<String, AudioError>, &mut EditorState);
 
 pub struct TranscriptionHandle {
-    stream: Option<Stream>,
-    writer: Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>,
+    capture: Option<rift_audio::CaptureHandle>,
     path: PathBuf,
     callback: TranscriptionCallback,
     sender: Sender<AsyncResult>,
@@ -61,47 +42,43 @@ impl TranscriptionHandle {
             return;
         }
 
-        self.stream.take();
+        let Some(mut capture) = self.capture.take() else {
+            cleanup_temp_file(&self.path);
+            send_transcription_result(
+                Err(AudioError::Io("Audio capture missing".to_string())),
+                self.rt_handle.clone(),
+                self.sender.clone(),
+            );
+            return;
+        };
 
-        let mut guard = match self.writer.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                cleanup_temp_file(&self.path);
-                send_transcription_result(
-                    Err(AudioError::Io("Failed to lock audio writer".to_string())),
+        match capture.stop() {
+            Ok(bytes) => {
+                if let Err(err) = std::fs::write(&self.path, bytes) {
+                    cleanup_temp_file(&self.path);
+                    send_transcription_result(
+                        Err(AudioError::Io(err.to_string())),
+                        self.rt_handle.clone(),
+                        self.sender.clone(),
+                    );
+                    return;
+                }
+
+                transcribe_wav_file_with_handle(
+                    self.path.clone(),
                     self.rt_handle.clone(),
                     self.sender.clone(),
                 );
-                return;
             }
-        };
-
-        let Some(writer) = guard.take() else {
-            cleanup_temp_file(&self.path);
-            send_transcription_result(
-                Err(AudioError::Wav("Audio writer missing".to_string())),
-                self.rt_handle.clone(),
-                self.sender.clone(),
-            );
-            return;
-        };
-
-        if let Err(err) = writer.finalize() {
-            cleanup_temp_file(&self.path);
-            let message = err.to_string();
-            send_transcription_result(
-                Err(AudioError::Wav(message)),
-                self.rt_handle.clone(),
-                self.sender.clone(),
-            );
-            return;
+            Err(err) => {
+                cleanup_temp_file(&self.path);
+                send_transcription_result(
+                    Err(AudioError::Audio(err)),
+                    self.rt_handle.clone(),
+                    self.sender.clone(),
+                );
+            }
         }
-
-        transcribe_wav_file_with_handle(
-            self.path.clone(),
-            self.rt_handle.clone(),
-            self.sender.clone(),
-        );
     }
 }
 
@@ -111,185 +88,26 @@ impl Drop for TranscriptionHandle {
     }
 }
 
-pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, AudioError> {
-    let host = cpal::default_host();
-    let devices = host
-        .input_devices()
-        .map_err(|err| AudioError::Device(err.to_string()))?;
-
-    let mut infos = Vec::new();
-    for device in devices {
-        let description = match device.description() {
-            Ok(description) => description,
-            Err(err) => {
-                tracing::warn!(%err, "Failed to read audio device description");
-                continue;
-            }
-        };
-        let name = description.name().to_string();
-        let id = match device.id() {
-            Ok(id) => id.to_string(),
-            Err(err) => {
-                tracing::warn!(%err, "Failed to read audio device id; falling back to name");
-                name.clone()
-            }
-        };
-
-        infos.push(InputDeviceInfo { id, name });
-    }
-
-    Ok(infos)
-}
-
 pub fn start_transcription(
+    audio_system: &rift_audio::RiftAudio,
     device_id: Option<String>,
     callback: TranscriptionCallback,
     rt: &tokio::runtime::Handle,
     sender: Sender<AsyncResult>,
 ) -> Result<TranscriptionHandle, AudioError> {
-    let host = cpal::default_host();
-    let device = match device_id {
-        Some(id) => find_input_device_by_id(&host, &id)?,
-        None => {
-            let device = host.default_input_device().ok_or_else(|| {
-                AudioError::Device("No default input device available".to_string())
-            })?;
-            let name = match device.description() {
-                Ok(description) => description.name().to_string(),
-                Err(err) => {
-                    tracing::warn!(%err, "Failed to read default input device description");
-                    "unknown".to_string()
-                }
-            };
-            tracing::info!(%name, "Selected default input device");
-            device
-        }
-    };
-
-    let supported_config = device
-        .default_input_config()
-        .map_err(|err| AudioError::Config(err.to_string()))?;
-    let sample_format = supported_config.sample_format();
-    let config: StreamConfig = supported_config.into();
-
-    let wav_spec = hound::WavSpec {
-        channels: config.channels,
-        sample_rate: config.sample_rate,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-
     let path = build_temp_path("wav");
-    let file = File::create(&path).map_err(|err| AudioError::Io(err.to_string()))?;
-    let writer = hound::WavWriter::new(BufWriter::new(file), wav_spec)
-        .map_err(|err| AudioError::Wav(err.to_string()))?;
-    let writer = Arc::new(Mutex::new(Some(writer)));
+    File::create(&path).map_err(|err| AudioError::Io(err.to_string()))?;
 
-    let err_fn = |err| {
-        tracing::error!(%err, "Audio stream error");
-    };
-
-    let stream = build_input_stream(&device, &config, sample_format, writer.clone(), err_fn)?;
-    stream
-        .play()
-        .map_err(|err| AudioError::Config(err.to_string()))?;
+    let capture = audio_system.start_capture(device_id)?;
 
     Ok(TranscriptionHandle {
-        stream: Some(stream),
-        writer,
+        capture: Some(capture),
         path,
         callback,
         sender,
         rt_handle: rt.clone(),
         stopped: AtomicBool::new(false),
     })
-}
-
-fn build_input_stream(
-    device: &cpal::Device,
-    config: &StreamConfig,
-    sample_format: SampleFormat,
-    writer: Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>,
-    err_fn: impl FnMut(cpal::StreamError) + Send + 'static,
-) -> Result<Stream, AudioError> {
-    let stream = match sample_format {
-        SampleFormat::F32 => {
-            let writer = writer.clone();
-            device.build_input_stream(
-                config,
-                move |data: &[f32], _| write_input_data_f32(data, &writer),
-                err_fn,
-                None,
-            )
-        }
-        SampleFormat::I16 => {
-            let writer = writer.clone();
-            device.build_input_stream(
-                config,
-                move |data: &[i16], _| write_input_data_i16(data, &writer),
-                err_fn,
-                None,
-            )
-        }
-        SampleFormat::U16 => {
-            let writer = writer.clone();
-            device.build_input_stream(
-                config,
-                move |data: &[u16], _| write_input_data_u16(data, &writer),
-                err_fn,
-                None,
-            )
-        }
-        _ => {
-            return Err(AudioError::Config(format!(
-                "Unsupported sample format: {:?}",
-                sample_format
-            )));
-        }
-    };
-
-    stream.map_err(|err| AudioError::Config(err.to_string()))
-}
-
-fn write_input_data_f32(
-    data: &[f32],
-    writer: &Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>,
-) {
-    if let Ok(mut guard) = writer.try_lock()
-        && let Some(writer) = guard.as_mut()
-    {
-        for &sample in data {
-            let sample = (sample * i16::MAX as f32).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-            let _ = writer.write_sample(sample);
-        }
-    }
-}
-
-fn write_input_data_i16(
-    data: &[i16],
-    writer: &Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>,
-) {
-    if let Ok(mut guard) = writer.try_lock()
-        && let Some(writer) = guard.as_mut()
-    {
-        for &sample in data {
-            let _ = writer.write_sample(sample);
-        }
-    }
-}
-
-fn write_input_data_u16(
-    data: &[u16],
-    writer: &Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>,
-) {
-    if let Ok(mut guard) = writer.try_lock()
-        && let Some(writer) = guard.as_mut()
-    {
-        for &sample in data {
-            let sample = sample as i32 - 32_768;
-            let _ = writer.write_sample(sample as i16);
-        }
-    }
 }
 
 pub fn build_temp_path(extension: &str) -> PathBuf {
@@ -327,44 +145,11 @@ pub fn convert_webm_to_wav(webm_path: &Path) -> Result<PathBuf, AudioError> {
 }
 
 fn cleanup_temp_file(path: &PathBuf) {
-    if let Err(err) = std::fs::remove_file(path) {
+    if let Err(err) = std::fs::remove_file(path)
+        && err.kind() != std::io::ErrorKind::NotFound
+    {
         tracing::warn!(%err, path = %path.display(), "Failed to remove transcription temp file");
     }
-}
-
-fn find_input_device_by_id(host: &cpal::Host, device_id: &str) -> Result<cpal::Device, AudioError> {
-    if let Ok(parsed_id) = device_id.parse::<cpal::DeviceId>()
-        && let Some(device) = host.device_by_id(&parsed_id)
-    {
-        return Ok(device);
-    }
-
-    let devices = host
-        .input_devices()
-        .map_err(|err| AudioError::Device(err.to_string()))?;
-
-    for device in devices {
-        let description = match device.description() {
-            Ok(description) => description,
-            Err(err) => {
-                tracing::warn!(%err, "Failed to read audio device description");
-                continue;
-            }
-        };
-        let name = description.name().to_string();
-        let id = device
-            .id()
-            .map(|id| id.to_string())
-            .unwrap_or_else(|_| name.clone());
-
-        if id == device_id || name == device_id {
-            return Ok(device);
-        }
-    }
-
-    Err(AudioError::Device(format!(
-        "No input device matches id {device_id}"
-    )))
 }
 
 fn transcribe_wav_file_with_handle(
@@ -594,13 +379,10 @@ fn tts_async_callback(result: Result<AsyncPayload, AsyncError>, state: &mut Edit
 }
 
 fn play_tts_audio(bytes: Vec<u8>, state: &EditorState) -> Result<(), AudioError> {
-    let stream = state
-        .tts_output_stream
+    let audio_system = state
+        .audio_system
         .as_ref()
-        .ok_or_else(|| AudioError::Device("TTS output stream is not available".to_string()))?;
-    let reader = BufReader::new(Cursor::new(bytes));
-    let sink =
-        rodio::play(stream.mixer(), reader).map_err(|err| AudioError::Io(err.to_string()))?;
-    sink.detach();
-    Ok(())
+        .ok_or_else(|| AudioError::Io("Audio system is not available".to_string()))?;
+
+    audio_system.play_audio(bytes).map_err(AudioError::Audio)
 }
