@@ -292,6 +292,18 @@ if typeOf(result) == "error" {
 | `commandExists(cmd)` | Check if command exists |
 | `getEnvVar(name)` | Get environment variable |
 
+## Workspace Search
+
+Native file discovery and search (no external tools required). File walking
+respects `.gitignore` and skips hidden files, like `fd`/`ripgrep` defaults.
+
+| Function | Description |
+|----------|-------------|
+| `listWorkspaceFiles(dir)` | List all files under `dir` as absolute paths, sorted |
+| `findWorkspaceFiles(dir, pattern)` | Find files whose absolute path matches the regex `pattern` |
+| `searchWorkspaceMatches(dir, pattern, maxPerFile)` | Smart-case regex content search; returns matches with line text and submatch offsets (capped at 200 total) |
+| `fuzzyFilter(query, candidates)` | Fuzzy-filter and rank an array of strings (fzf-style); empty query returns all |
+
 ## HTTP
 
 | Function | Description |

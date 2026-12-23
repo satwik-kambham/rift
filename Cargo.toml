@@ -8,6 +8,7 @@ members = [
   "crates/rsl",
   "crates/rsl_macros",
   "crates/rift_rpc",
+  "crates/rift_search",
 ]
 
 [workspace.package]
@@ -40,6 +41,11 @@ tracing = "0.1.41"
 tracing-appender = "0.2.3"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 include_dir = "0.7.4"
+ignore = "0.4"
+grep-matcher = "0.1"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+regex = "1"
 cpal = "0.17.1"
 hound = "3.5.1"
 rodio = "0.21.1"

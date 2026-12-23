@@ -8,7 +8,7 @@ Basic Keybinds:
 esc - Quit Insert Mode
 i - Enter Insert Mode
 space q - Quit
-space f - Fuzzy File Picker (with fd & fzf)
+space f - Fuzzy File Picker
 space F - File Explorer
 space b - Switch Buffer
 "}

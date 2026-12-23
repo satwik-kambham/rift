@@ -22,9 +22,8 @@ Other paths:
 Setup depends on the platform you are on:
 
 - **Linux:** use the Nix devshell. Run `nix develop` before any
-  `cargo` or `just` command. The flake supplies the Rust toolchain, ALSA/PipeWire,
-  OpenSSL, and the runtime tools (`fzf`, `ripgrep`, `fd`).
-  Do not install these yourself.
+  `cargo` or `just` command. The flake supplies the Rust toolchain,
+  ALSA/PipeWire, and OpenSSL. Do not install these yourself.
 - **macOS and Windows:** do not use Nix and do not try to install anything. Assume all
   dependencies (Rust toolchain, compilers, system libraries, runtime tools) are already
   installed and on `PATH`, provided by the user. If something is missing, report it

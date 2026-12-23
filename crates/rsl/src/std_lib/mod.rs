@@ -1,6 +1,7 @@
 pub mod array;
 pub mod io;
 pub mod number;
+pub mod search;
 pub mod string;
 pub mod table;
 pub mod web_requests;

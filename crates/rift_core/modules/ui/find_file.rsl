@@ -1,14 +1,6 @@
 # Fuzzy Find File
 
-fn fuzzyFileFinderDependenciesAvailable() {
-    return commandExists("fd") and commandExists("fzf")
-}
-
-fn fuzzyFileFinderDependenciesError() {
-    infoModalOpen("Fuzzy File Finder requires `fd` and `fzf` to be installed and available in PATH.")
-}
-
-let fuzzyFileFinder = {"id": -1, "input": "", "results": [], "selected": 0, "previous_buffer_id": -1}
+let fuzzyFileFinder = {"id": -1, "input": "", "results": [], "all_files": [], "selected": 0, "previous_buffer_id": -1}
 
 fn renderFuzzyFileFinder() {
     listPanelRender({
@@ -25,16 +17,15 @@ fn renderFuzzyFileFinder() {
 }
 
 fn fuzzyFileFinderWorkspaceEntries() {
-    let results = runShellCommand("fd --type f --strip-cwd-prefix --full-path --absolute-path", getWorkspaceDir())
-    fuzzyFileFinder["results"] = stringSplitLines(results["stdout"])
+    fuzzyFileFinder["all_files"] = listWorkspaceFiles(getWorkspaceDir())
+    fuzzyFileFinder["results"] = fuzzyFileFinder["all_files"]
     fuzzyFileFinder["selected"] = 0
     renderFuzzyFileFinder()
 }
 
 fn fuzzyFileFinderInputUpdated() {
     inputUpdated(fuzzyFileFinder["id"], fuzzyFileFinder, "input", null)
-    let results = runShellCommand("fd --type f --strip-cwd-prefix --full-path --absolute-path | fzf -f \"" + fuzzyFileFinder["input"] + "\"", getWorkspaceDir())
-    fuzzyFileFinder["results"] = stringSplitLines(results["stdout"])
+    fuzzyFileFinder["results"] = fuzzyFilter(fuzzyFileFinder["input"], fuzzyFileFinder["all_files"])
     fuzzyFileFinder["selected"] = 0
     renderFuzzyFileFinder()
 }
@@ -79,10 +70,6 @@ fn fuzzyFileFinderEscape() {
 }
 
 fn createFuzzyFileFinder() {
-    if !fuzzyFileFinderDependenciesAvailable() {
-        fuzzyFileFinderDependenciesError()
-        return null
-    }
     fuzzyFileFinder["previous_buffer_id"] = getActiveBuffer()
     if fuzzyFileFinder["id"] == -1 {
         let bufferId = createSpecialBuffer("Fuzzy File Finder")

@@ -39,10 +39,6 @@
           alsa-lib
           alsa-plugins
           pipewire
-
-          fzf
-          ripgrep
-          fd
         ];
 
         alsaPluginDir = pkgs.runCommand "alsa-plugins-merged" { } ''

@@ -1,13 +1,5 @@
 # Workspace Search
 
-fn workspaceSearchDependenciesAvailable() {
-    return commandExists("rg")
-}
-
-fn workspaceSearchDependenciesError() {
-    infoModalOpen("Workspace Search requires `rg` (ripgrep) to be installed and available in PATH.")
-}
-
 let workspaceSearch = {"id": -1, "input": "", "results": [], "selected": 0, "previous_buffer_id": -1}
 
 fn workspaceSearchDisplay(entry) {
@@ -41,33 +33,26 @@ fn workspaceSearchUpdateResults() {
         return null
     }
 
-    let results = runShellCommand("rg --json --color=never --smart-case --max-count 100 \"" + workspaceSearch["input"] + "\"", getWorkspaceDir())
-    let lines = stringSplitLines(results["stdout"])
+    let matches = searchWorkspaceMatches(getWorkspaceDir(), workspaceSearch["input"], 100)
     let entries = []
 
-    for line in lines {
-        if line != "" {
-            let rgResult = fromJson(line)
-            if rgResult["type"] == "match" {
-                let data = rgResult["data"]
-                let filePath = data["path"]["text"]
-                let row = data["line_number"] - 1
-                let lineText = data["lines"]["text"]
-                let lineParts = stringSplitLines(lineText)
-                if arrayLen(lineParts) > 0 {
-                    lineText = lineParts[0]
-                }
-                let submatches = data["submatches"]
-                for submatch in submatches {
-                    let start = submatch["start"]
-                    let end = submatch["end"]
+    for item in matches {
+        let filePath = item["path"]
+        let row = item["line"] - 1
+        let lineText = item["text"]
+        let lineParts = stringSplitLines(lineText)
+        if arrayLen(lineParts) > 0 {
+            lineText = lineParts[0]
+        }
+        let submatches = item["submatches"]
+        for submatch in submatches {
+            let start = submatch["start"]
+            let end = submatch["end"]
 
-                    let display = filePath + ":" + toJson(row) + ":" + toJson(start) + " " + lineText
+            let display = filePath + ":" + toJson(row) + ":" + toJson(start) + " " + lineText
 
-                    let entry = {"file_path": filePath, "row": row, "start": start, "end": end, "display": display}
-                    arrayPushBack(entries, entry)
-                }
-            }
+            let entry = {"file_path": filePath, "row": row, "start": start, "end": end, "display": display}
+            arrayPushBack(entries, entry)
         }
     }
     workspaceSearch["results"] = entries
@@ -122,10 +107,6 @@ fn workspaceSearchEscape() {
 }
 
 fn createWorkspaceSearch() {
-    if !workspaceSearchDependenciesAvailable() {
-        workspaceSearchDependenciesError()
-        return null
-    }
     workspaceSearch["previous_buffer_id"] = getActiveBuffer()
     if workspaceSearch["id"] == -1 {
         let bufferId = createSpecialBuffer("Workspace Search")
