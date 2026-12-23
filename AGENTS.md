@@ -15,22 +15,17 @@ Rust workspace rooted at this repo; crates live under `crates/`.
 Other paths:
 - `docs/` — documentation (`rsl-quickstart.md`).
 - `target/` — build artifacts.
-- `flake.nix` — Nix devshell for Linux; enter it with `nix develop`.
 
 ## Development Environment
 
-Setup depends on the platform you are on:
+Assume all dependencies (Rust toolchain, compilers, system libraries,
+runtime tools) are already installed and on `PATH`, provided by the
+user. Do not install anything yourself. If something is missing,
+report it instead of installing it.
 
-- **Linux:** use the Nix devshell. Run `nix develop` before any
-  `cargo` or `just` command. The flake supplies the Rust toolchain,
-  ALSA/PipeWire, and OpenSSL. Do not install these yourself.
-- **macOS and Windows:** do not use Nix and do not try to install anything. Assume all
-  dependencies (Rust toolchain, compilers, system libraries, runtime tools) are already
-  installed and on `PATH`, provided by the user. If something is missing, report it
-  instead of installing it.
-
-If a command fails because a tool or library is unavailable on macOS or Windows, say so
-and stop — do not attempt to fetch it with Homebrew, Chocolatey, or similar.
+If a command fails because a tool or library is unavailable, say so
+and stop — do not attempt to fetch it with Homebrew, Chocolatey,
+Nix, or similar.
 
 ## Build & Development Commands
 
@@ -38,7 +33,6 @@ A `justfile` wraps common workflows — run `just` or `just --list` to list all 
 
 | Task | Command |
 |------|---------|
-| Enter dev env (Linux only) | `nix develop` |
 | Quick compile check | `just check` (`cargo check` + `cargo clippy`) |
 | Full CI check | `just check-all` (check, clippy `-D warnings`, fmt `--check`, tests) |
 | Format | `just fmt` |

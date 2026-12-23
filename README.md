@@ -8,15 +8,9 @@ Extensible modal code editor inspired by emacs, neovim and helix.
 
 Prebuilt executables: [Latest release](https://github.com/satwik-kambham/rift/releases/latest)
 
-### Develop on Linux
+### Develop
 
-Nix provides the development environment only; Cargo builds Rift.
-
-```bash
-nix develop
-```
-
-Then run the TUI from inside the shell:
+Run the TUI (release build):
 
 ```bash
 just run-tui
