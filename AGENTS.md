@@ -77,5 +77,4 @@ After making changes, run `just check-all` to validate. This single command runs
 
 ## Commit & Pull Request Guidelines
 - Format: `<type>: <short imperative summary>` — types: `feat`, `fix`, `docs`, `refactor`, `chore`, `test`, `build`.
-- Blank line after subject; body wrapped at ~72 chars; focus on what and why.
-- Footer for references or breaking changes, e.g., `Refs: #123`, `BREAKING CHANGE: ...`.
+- Keep commit messages to one clean subject line. Do not add a body, co-author trailers, generated-by notices, or other attribution/footer lines.
