@@ -14,7 +14,7 @@ Rust workspace rooted at this repo; crates live under `crates/`.
 
 Other paths:
 - `docs/` — documentation (`rsl-quickstart.md`).
-- `assets/` — screenshots and static assets; `target/` — build artifacts.
+- `target/` — build artifacts.
 - `flake.nix` — Nix devshell for Linux; enter it with `nix develop`.
 
 ## Development Environment
