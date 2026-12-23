@@ -15,7 +15,7 @@ Scripts run in alphabetical order. A failing `assert()` or
 | `01_data_types.rsl` | Types | All 8 primitive types (null, bool, number, string, function, array, table, error), `typeOf`, `isNull` |
 | `02_arithmetic.rsl` | Operators | `+`, `-`, `*`, `/`, `%`, unary `-`, `floor` |
 | `03_comparison_and_equality.rsl` | Operators | `==`, `!=`, `<`, `<=`, `>`, `>=`; cross-type equality semantics |
-| `04_logical_operators.rsl` | Operators | `and`, `or`, `!` truth tables and combinations |
+| `04_logical_operators.rsl` | Operators | `and`, `or`, `!` truth tables, combinations, and short-circuit evaluation |
 | `05_operator_precedence.rsl` | Operators | Full precedence chain (unary > multiplicative > additive > comparison > equality > and > or), grouping with parentheses |
 | `06_variables_and_scoping.rsl` | Variables | `let` declaration, reassignment, block scoping in if blocks, variable shadowing across nested scopes |
 | `07_strings.rsl` | Strings | Concatenation, escape sequences, `stringLen`, `stringContains`, `stringSplitLines`, `stringToLower`, `stringWidth`, `stringTruncateWidth`, `toString` |

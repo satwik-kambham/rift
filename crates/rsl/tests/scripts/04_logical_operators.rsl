@@ -27,3 +27,31 @@ assert(true and true and true)
 assert(!(true and true and false))
 assert(false or false or true)
 assert(!(false or false or false))
+
+# Short-circuit: the right operand is skipped when the left side decides the
+# result. `1 + "a"` is a runtime error, so these only pass when it is not evaluated.
+assertEqual(false and 1 + "a" == 2, false)
+assertEqual(true or 1 + "a" == 2, true)
+
+# Guard pattern: a null check protects a subsequent indexing operation
+let maybe = null
+assertEqual(isNull(maybe) == false and maybe[0] == 1, false)
+
+let arr = [10, 20]
+assertEqual(isNull(arr) == false and arr[0] == 10, true)
+assertEqual(true and arr[0] == 99, false)
+
+# Side effects: the right operand runs exactly when needed
+let evaluations = 0
+fn track() {
+    evaluations = evaluations + 1
+    return true
+}
+assertEqual(false and track(), false)
+assertEqual(evaluations, 0)
+assertEqual(true or track(), true)
+assertEqual(evaluations, 0)
+assertEqual(true and track(), true)
+assertEqual(evaluations, 1)
+assertEqual(false or track(), true)
+assertEqual(evaluations, 2)

@@ -66,7 +66,7 @@ counter            # 5
 
 **Comparison** (numbers): `<`, `<=`, `>`, `>=`, `==`, `!=`
 
-**Logical** (booleans): `and`, `or`, `!`
+**Logical** (booleans): `and`, `or`, `!` — `and`/`or` short-circuit: the right operand is only evaluated when the left side does not already decide the result
 
 **Precedence** (high to low): `!` `-` → `*` `/` `%` → `+` `-` → `<` `<=` `>` `>=` → `==` `!=` → `and` → `or`
 

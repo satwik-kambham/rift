@@ -32,6 +32,21 @@ impl BinaryExpression {
     }
 }
 
+fn expect_bool(
+    value: &Primitive,
+    operator: &str,
+    side: &str,
+    span: &Span,
+) -> Result<bool, RuntimeError> {
+    match value {
+        Primitive::Boolean(b) => Ok(*b),
+        other => Err(RuntimeError::new(
+            format!("Expected boolean for '{operator}', got {side} = {other:?}"),
+            span.clone(),
+        )),
+    }
+}
+
 impl Expression for BinaryExpression {
     fn execute(
         &self,
@@ -39,39 +54,36 @@ impl Expression for BinaryExpression {
         rsl: &mut RSL,
     ) -> Result<Primitive, RuntimeError> {
         let left_val = self.left.execute(environment.clone(), rsl)?;
-        let right_val = self.right.execute(environment.clone(), rsl)?;
+
+        // `and`/`or` short-circuit: the right operand is only evaluated when the
+        // left operand does not already decide the result.
+        match &self.operator {
+            Operator::And => {
+                let left = expect_bool(&left_val, "and", "left", &self.span)?;
+                if !left {
+                    return Ok(Primitive::Boolean(false));
+                }
+                let right_val = self.right.execute(environment.clone(), rsl)?;
+                return Ok(Primitive::Boolean(expect_bool(
+                    &right_val, "and", "right", &self.span,
+                )?));
+            }
+            Operator::Or => {
+                let left = expect_bool(&left_val, "or", "left", &self.span)?;
+                if left {
+                    return Ok(Primitive::Boolean(true));
+                }
+                let right_val = self.right.execute(environment.clone(), rsl)?;
+                return Ok(Primitive::Boolean(expect_bool(
+                    &right_val, "or", "right", &self.span,
+                )?));
+            }
+            _ => {}
+        }
+
+        let right_val = self.right.execute(environment, rsl)?;
 
         match &self.operator {
-            Operator::Or => {
-                if let (Primitive::Boolean(left), Primitive::Boolean(right)) =
-                    (&left_val, &right_val)
-                {
-                    Ok(Primitive::Boolean(*left || *right))
-                } else {
-                    Err(RuntimeError::new(
-                        format!(
-                            "Expected booleans for 'or', got left = {:?} and right = {:?}",
-                            left_val, right_val
-                        ),
-                        self.span.clone(),
-                    ))
-                }
-            }
-            Operator::And => {
-                if let (Primitive::Boolean(left), Primitive::Boolean(right)) =
-                    (&left_val, &right_val)
-                {
-                    Ok(Primitive::Boolean(*left && *right))
-                } else {
-                    Err(RuntimeError::new(
-                        format!(
-                            "Expected booleans for 'and', got left = {:?} and right = {:?}",
-                            left_val, right_val
-                        ),
-                        self.span.clone(),
-                    ))
-                }
-            }
             Operator::IsEqual => Ok(Primitive::Boolean(left_val == right_val)),
             Operator::NotEqual => Ok(Primitive::Boolean(left_val != right_val)),
             Operator::LessThan => {
