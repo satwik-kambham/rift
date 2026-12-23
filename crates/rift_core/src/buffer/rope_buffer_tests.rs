@@ -1658,3 +1658,39 @@ fn multiline_virtual_span_gutter_entries_inserted() {
     // The inserted gutter entry should be marked as wrapped
     assert!(gutter[1].wrapped);
 }
+
+#[test]
+fn tree_sitter_languages_parse_and_render_highlights() {
+    let cases = [
+        ("rs", "fn main() {}", "Rust"),
+        ("rsl", "fn main() {}", "RSL"),
+        ("py", "def main():\n    pass\n", "Python"),
+        ("md", "# Title\n", "Markdown"),
+        ("html", "<html><body></body></html>", "HTML"),
+        ("css", "body { color: red; }", "CSS"),
+        ("js", "function main() {}", "JavaScript"),
+        ("ts", "function main() {}", "TypeScript"),
+        ("tsx", "function main() {}", "TSX"),
+        ("vue", "<template><div/></template>", "Vue"),
+        ("json", "{\"key\": true}", "JSON"),
+        ("c", "int main() { return 0; }", "C"),
+        ("cpp", "int main() { return 0; }", "C++"),
+    ];
+
+    for (extension, source, name) in cases {
+        let path = format!("sample.{extension}");
+        let mut buffer = RopeBuffer::new(source.to_string(), Some(path), ".", false);
+        assert!(buffer.syntax_tree().is_some(), "{name} parser/query failed");
+
+        let mut scroll = cur(0, 0);
+        let (lines, _, _) = buffer.get_visible_lines(
+            &mut scroll,
+            Some(&cur(0, 0)),
+            &no_sel(),
+            &params(10, 80),
+            vec![],
+            &[],
+        );
+        assert!(!lines.is_empty(), "{name} highlighting produced no lines");
+    }
+}

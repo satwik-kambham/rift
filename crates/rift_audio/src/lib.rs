@@ -19,7 +19,7 @@ pub use error::AudioError;
 /// called, the default output stream used for playback.
 pub struct RiftAudio {
     host: cpal::Host,
-    output_stream: Option<rodio::OutputStream>,
+    output_stream: Option<rodio::MixerDeviceSink>,
 }
 
 impl RiftAudio {

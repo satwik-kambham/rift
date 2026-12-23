@@ -149,6 +149,27 @@ pub(crate) fn list_input_devices(host: &cpal::Host) -> Result<Vec<InputDeviceInf
     Ok(infos)
 }
 
+fn is_capture_sample_format(sample_format: SampleFormat) -> bool {
+    matches!(
+        sample_format,
+        SampleFormat::F32 | SampleFormat::I16 | SampleFormat::U16
+    )
+}
+
+fn select_capture_config(
+    configs: impl IntoIterator<Item = cpal::SupportedStreamConfigRange>,
+) -> Option<cpal::SupportedStreamConfig> {
+    configs
+        .into_iter()
+        .filter(|config| is_capture_sample_format(config.sample_format()))
+        .max_by(|a, b| a.cmp_default_heuristics(b))
+        .map(|config| {
+            config
+                .try_with_standard_sample_rate()
+                .unwrap_or_else(|| config.with_max_sample_rate())
+        })
+}
+
 pub(crate) fn start_capture(
     host: &cpal::Host,
     device_id: Option<String>,
@@ -171,9 +192,26 @@ pub(crate) fn start_capture(
         }
     };
 
-    let supported_config = device
+    let default_config = device
         .default_input_config()
         .map_err(|err| AudioError::Config(err.to_string()))?;
+    let default_format = default_config.sample_format();
+    let supported_config = if is_capture_sample_format(default_format) {
+        default_config
+    } else {
+        let configs = device
+            .supported_input_configs()
+            .map_err(|err| AudioError::Config(err.to_string()))?;
+        let config = select_capture_config(configs).ok_or_else(|| {
+            AudioError::Config("No F32, I16, or U16 input configuration is available".to_string())
+        })?;
+        tracing::warn!(
+            ?default_format,
+            selected_format = ?config.sample_format(),
+            "Default audio input format is unsupported; selected a compatible format"
+        );
+        config
+    };
     let sample_format = supported_config.sample_format();
     let config: StreamConfig = supported_config.into();
 
@@ -193,7 +231,7 @@ pub(crate) fn start_capture(
         tracing::error!(%err, "Audio stream error");
     };
 
-    let stream = build_input_stream(&device, &config, sample_format, writer.clone(), err_fn)?;
+    let stream = build_input_stream(&device, config, sample_format, writer.clone(), err_fn)?;
     stream
         .play()
         .map_err(|err| AudioError::Config(err.to_string()))?;
@@ -208,10 +246,10 @@ pub(crate) fn start_capture(
 
 fn build_input_stream(
     device: &cpal::Device,
-    config: &StreamConfig,
+    config: StreamConfig,
     sample_format: SampleFormat,
     writer: SharedWriter,
-    err_fn: impl FnMut(cpal::StreamError) + Send + 'static,
+    err_fn: impl FnMut(cpal::Error) + Send + 'static,
 ) -> Result<Stream, AudioError> {
     let stream = match sample_format {
         SampleFormat::F32 => {
@@ -317,4 +355,73 @@ fn find_input_device_by_id(host: &cpal::Host, device_id: &str) -> Result<cpal::D
     Err(AudioError::Device(format!(
         "No input device matches id {device_id}"
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config_range(
+        sample_format: SampleFormat,
+        min_sample_rate: u32,
+        max_sample_rate: u32,
+    ) -> cpal::SupportedStreamConfigRange {
+        cpal::SupportedStreamConfigRange::new(
+            2,
+            min_sample_rate,
+            max_sample_rate,
+            cpal::SupportedBufferSize::Unknown,
+            sample_format,
+        )
+    }
+
+    #[test]
+    fn capture_format_support_is_intentional() {
+        for format in [SampleFormat::F32, SampleFormat::I16, SampleFormat::U16] {
+            assert!(is_capture_sample_format(format));
+        }
+        for format in [
+            SampleFormat::F64,
+            SampleFormat::I24,
+            SampleFormat::I32,
+            SampleFormat::U24,
+            SampleFormat::DsdU8,
+        ] {
+            assert!(!is_capture_sample_format(format));
+        }
+    }
+
+    #[test]
+    fn fallback_prefers_a_supported_format() {
+        let selected = select_capture_config(vec![
+            config_range(SampleFormat::F64, 48_000, 48_000),
+            config_range(SampleFormat::I32, 48_000, 48_000),
+            config_range(SampleFormat::I16, 44_100, 44_100),
+            config_range(SampleFormat::F32, 44_100, 44_100),
+        ])
+        .expect("a supported format should be selected");
+
+        assert_eq!(selected.sample_format(), SampleFormat::F32);
+        assert_eq!(selected.sample_rate(), 44_100);
+    }
+
+    #[test]
+    fn fallback_uses_max_rate_without_a_standard_rate() {
+        let selected = select_capture_config(vec![config_range(SampleFormat::U16, 22_050, 32_000)])
+            .expect("a supported format should be selected");
+
+        assert_eq!(selected.sample_format(), SampleFormat::U16);
+        assert_eq!(selected.sample_rate(), 32_000);
+    }
+
+    #[test]
+    fn fallback_rejects_unsupported_formats() {
+        let selected = select_capture_config(vec![
+            config_range(SampleFormat::F64, 48_000, 48_000),
+            config_range(SampleFormat::I24, 48_000, 48_000),
+            config_range(SampleFormat::I32, 48_000, 48_000),
+        ]);
+
+        assert!(selected.is_none());
+    }
 }

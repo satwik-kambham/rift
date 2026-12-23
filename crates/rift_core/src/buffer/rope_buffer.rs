@@ -13,7 +13,7 @@ use super::instance::{
 };
 
 use ropey::Rope;
-use tree_sitter::{InputEdit, Point, QueryCursor};
+use tree_sitter::{InputEdit, Point, QueryCursor, StreamingIterator};
 
 pub struct RopeBuffer {
     file_path: Option<String>,
@@ -56,7 +56,9 @@ fn parse_rope(
         let (chunk, chunk_byte_start, _, _) = rope.chunk_at_byte(offset);
         &chunk.as_bytes()[offset - chunk_byte_start..]
     };
-    syntax.parser.parse_with(&mut callback, old_tree)
+    syntax
+        .parser
+        .parse_with_options(&mut callback, old_tree, None)
 }
 
 fn cursor_to_point(rope: &Rope, cursor: &Cursor) -> Point {
@@ -429,8 +431,9 @@ impl RopeBuffer {
             RopeChunks(self.buffer.slice(start_char..end_char).chunks())
         };
 
-        for (m, capture_idx) in cursor.captures(&syntax.highlight_query, root, text_callback) {
-            let capture = m.captures[capture_idx];
+        let mut captures = cursor.captures(&syntax.highlight_query, root, text_callback);
+        while let Some((m, capture_idx)) = captures.next() {
+            let capture = m.captures()[*capture_idx];
             let highlight_type = syntax.capture_map[capture.index as usize];
             if matches!(highlight_type, HighlightType::None) {
                 continue;

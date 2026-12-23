@@ -17,4 +17,4 @@ grep-regex = { workspace = true }
 grep-searcher = { workspace = true }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = "3.27.0"
