@@ -143,7 +143,7 @@ impl Scanner {
                         .source
                         .get(self.start..self.current)
                         .expect("scanner invariant: number bounds within source")
-                        .parse::<f32>()
+                        .parse::<f64>()
                     {
                         Ok(n) => n,
                         Err(_) => {

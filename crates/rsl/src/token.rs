@@ -51,7 +51,7 @@ pub enum TokenType {
     Null,
     True,
     False,
-    Number(f32),
+    Number(f64),
     String(String),
 
     Identifier(String),

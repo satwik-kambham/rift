@@ -403,7 +403,7 @@ pub fn run_shell_command(arguments: Vec<Primitive>) -> Primitive {
             let mut table = Table::new();
             let stdout = String::from_utf8_lossy(&output.stdout).to_string();
             let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-            let status = output.status.code().unwrap_or(-1) as f32;
+            let status = output.status.code().unwrap_or(-1) as f64;
             table.set_value("stdout".to_string(), Primitive::String(stdout));
             table.set_value("stderr".to_string(), Primitive::String(stderr));
             table.set_value("status".to_string(), Primitive::Number(status));

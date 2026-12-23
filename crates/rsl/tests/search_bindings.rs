@@ -28,7 +28,7 @@ fn get<'a>(rsl: &'a RSL, name: &str) -> Primitive {
     rsl.environment.get_value(name)
 }
 
-fn number(value: &Primitive) -> f32 {
+fn number(value: &Primitive) -> f64 {
     match value {
         Primitive::Number(n) => *n,
         other => panic!("expected Number, got {other:?}"),

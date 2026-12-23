@@ -22,7 +22,7 @@ pub fn string_split_lines(arguments: Vec<Primitive>) -> Primitive {
 #[rsl_native]
 pub fn string_len(arguments: Vec<Primitive>) -> Primitive {
     let string = args!(arguments; string: String);
-    Primitive::Number(string.chars().count() as f32)
+    Primitive::Number(string.chars().count() as f64)
 }
 
 #[rsl_native]
@@ -40,7 +40,7 @@ pub fn string_to_lower(arguments: Vec<Primitive>) -> Primitive {
 #[rsl_native]
 pub fn string_width(arguments: Vec<Primitive>) -> Primitive {
     let string = args!(arguments; string: String);
-    Primitive::Number(UnicodeWidthStr::width(string.as_str()) as f32)
+    Primitive::Number(UnicodeWidthStr::width(string.as_str()) as f64)
 }
 
 #[rsl_native]

@@ -14,7 +14,7 @@ pub fn create_array(arguments: Vec<Primitive>) -> Primitive {
 #[rsl_native]
 pub fn array_len(arguments: Vec<Primitive>) -> Primitive {
     let array = args!(arguments; array: Array);
-    Primitive::Number(array.borrow().len() as f32)
+    Primitive::Number(array.borrow().len() as f64)
 }
 
 #[rsl_native]

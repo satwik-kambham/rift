@@ -81,7 +81,7 @@ pub(super) fn execute_rpc_call(
                 Primitive::Null
             }
             "getActiveBuffer" => match client.get_active_buffer(ctx).await {
-                Ok(Some(buffer_id)) => Primitive::Number(buffer_id as f32),
+                Ok(Some(buffer_id)) => Primitive::Number(buffer_id as f64),
                 Ok(None) => Primitive::Null,
                 Err(e) => rpc_err(e),
             },
@@ -172,7 +172,7 @@ pub(super) fn execute_rpc_call(
                     args!(parameters; display_name: String)
                 };
                 match client.create_special_buffer(ctx, display_name).await {
-                    Ok(buffer_id) => Primitive::Number(buffer_id as f32),
+                    Ok(buffer_id) => Primitive::Number(buffer_id as f64),
                     Err(e) => rpc_err(e),
                 }
             }

@@ -11,7 +11,7 @@ use crate::table::Table;
 pub enum Primitive {
     Null,
     Boolean(bool),
-    Number(f32),
+    Number(f64),
     String(String),
     Function(String),
     Array(Rc<RefCell<Array>>),

@@ -40,3 +40,8 @@ assertEqual(floor(-1.2), -2)
 assertEqual(floor(5), 5)
 assertEqual(floor(0), 0)
 assertEqual(floor(0.9), 0)
+
+# Large integer precision (f64 represents integers exactly up to 2^53;
+# 2^24 + 1 is exact in f64 but rounds down in f32)
+assertEqual(16777217 - 16777216, 1)
+assertEqual(toString(16777217), "16777217")

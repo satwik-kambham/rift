@@ -1,4 +1,4 @@
-# toJson on primitives (numbers are f32, so 42 serializes as "42.0")
+# toJson on primitives (numbers are f64, so 42 serializes as "42.0")
 assertEqual(toJson(42), "42.0")
 assertEqual(toJson(3.5), "3.5")
 assertEqual(toJson(true), "true")
@@ -6,7 +6,7 @@ assertEqual(toJson(false), "false")
 assertEqual(toJson(null), "null")
 assertEqual(toJson("hello"), "\"hello\"")
 
-# Round-trip: number (JSON uses f64, RSL uses f32, so check type and string form)
+# Round-trip: number (JSON and RSL both use f64, so check type and string form)
 assertEqual(typeOf(fromJson(toJson(42))), "number")
 
 # Round-trip: string

@@ -15,7 +15,7 @@ let x = 10  # Inline comment
 |------|----------|-------|
 | `null` | `null` | Default value for undeclared variables |
 | `bool` | `true`, `false` | |
-| `number` | `42`, `3.14`, `-0.5` | 32-bit float internally |
+| `number` | `42`, `3.14`, `-0.5` | 64-bit float internally |
 | `string` | `"hello"`, `""` | Supports `\n`, `\t`, `\\`, `\"` escapes |
 | `array` | `[1, "two", true]` | Heterogeneous, 0-indexed |
 | `table` | `{"key": value}` | String keys, any value type |

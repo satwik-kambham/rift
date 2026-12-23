@@ -85,7 +85,7 @@ pub fn search_workspace_matches(arguments: Vec<Primitive>) -> Primitive {
                         "path".to_string(),
                         Primitive::String(m.path.to_string_lossy().to_string()),
                     );
-                    table.set_value("line".to_string(), Primitive::Number(m.line as f32));
+                    table.set_value("line".to_string(), Primitive::Number(m.line as f64));
                     table.set_value("text".to_string(), Primitive::String(m.text));
                     let submatches = m
                         .submatches
@@ -93,8 +93,8 @@ pub fn search_workspace_matches(arguments: Vec<Primitive>) -> Primitive {
                         .map(|s| {
                             let mut submatch = Table::new();
                             submatch
-                                .set_value("start".to_string(), Primitive::Number(s.start as f32));
-                            submatch.set_value("end".to_string(), Primitive::Number(s.end as f32));
+                                .set_value("start".to_string(), Primitive::Number(s.start as f64));
+                            submatch.set_value("end".to_string(), Primitive::Number(s.end as f64));
                             Primitive::Table(Rc::new(RefCell::new(submatch)))
                         })
                         .collect();
