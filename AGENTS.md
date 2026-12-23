@@ -15,13 +15,13 @@ Rust workspace rooted at this repo; crates live under `crates/`.
 Other paths:
 - `docs/` — documentation (`rsl-quickstart.md`).
 - `assets/` — screenshots and static assets; `target/` — build artifacts.
-- `flake.nix` + `.envrc` — Nix devshell for Linux; `direnv allow` auto-loads it.
+- `flake.nix` — Nix devshell for Linux; enter it with `nix develop`.
 
 ## Development Environment
 
 Setup depends on the platform you are on:
 
-- **Linux:** use the Nix devshell. Run `nix develop` (or `direnv allow`) before any
+- **Linux:** use the Nix devshell. Run `nix develop` before any
   `cargo` or `just` command. The flake supplies the Rust toolchain, clang, the `wild`
   linker, ALSA/PipeWire, OpenSSL, and the runtime tools (`fzf`, `ripgrep`, `fd`, `ffmpeg`).
   Do not install these yourself.
@@ -39,7 +39,7 @@ A `justfile` wraps common workflows — run `just` or `just --list` to list all 
 
 | Task | Command |
 |------|---------|
-| Enter dev env (Linux only) | `nix develop` (or `direnv allow`) |
+| Enter dev env (Linux only) | `nix develop` |
 | Quick compile check | `just check` (`cargo check` + `cargo clippy`) |
 | Full CI check | `just check-all` (check, clippy `-D warnings`, fmt `--check`, tests) |
 | Format | `just fmt` |
